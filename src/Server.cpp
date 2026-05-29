@@ -65,9 +65,9 @@ int main(int argc, char **argv) {
     if(client_fd < 0){
       std::cerr << "accept_failed\n";
       continue;
-      std::cout << "Client connected\n";
-      std::thread(handle_client, client_fd).detach(); // Handle each client in a new thread
     }
+    std::cout << "Client connected\n";
+    std::thread(handle_client, client_fd).detach(); // Handle each client in a new thread
   }
   
   close(server_fd);
