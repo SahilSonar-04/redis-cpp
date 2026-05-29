@@ -9,17 +9,56 @@
 #include <netdb.h>
 #include <thread>
 
-void handle_client(int client_fd){
-  std::string response = "+PONG\r\n";
-  while (true) {
-    char buffer[1024] = {0};
-    ssize_t bytes_received = recv(client_fd, buffer, sizeof(buffer), 0);
-    if (bytes_received <= 0) {
-      break;
+void handle_client(int client_fd)
+{
+    while(true)
+    {
+        char buffer[1024] = {0};
+
+        ssize_t bytes_received =
+            recv(client_fd, buffer, sizeof(buffer), 0);
+
+        if(bytes_received <= 0)
+            break;
+
+        std::string request(buffer, bytes_received);
+
+        if(request.find("PING") != std::string::npos)
+        {
+            std::string response = "+PONG\r\n";
+            send(client_fd,
+                 response.c_str(),
+                 response.size(),
+                 0);
+        }
+        else if(request.find("ECHO") != std::string::npos)
+        {
+            size_t pos = request.find("ECHO\r\n");
+
+            size_t start =
+                request.find("\r\n", pos + 6) + 2;
+
+            size_t end =
+                request.find("\r\n", start);
+
+            std::string argument =
+                request.substr(start, end - start);
+
+            std::string response =
+                "$" +
+                std::to_string(argument.size()) +
+                "\r\n" +
+                argument +
+                "\r\n";
+
+            send(client_fd,
+                 response.c_str(),
+                 response.size(),
+                 0);
+        }
     }
-    send(client_fd, response.c_str(), response.size(), 0);
-  }
-  close(client_fd);
+
+    close(client_fd);
 }
 
 int main(int argc, char **argv) {
