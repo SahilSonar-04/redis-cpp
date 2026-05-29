@@ -8,6 +8,34 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <thread>
+#include <unordered_map>
+#include <vector>
+
+std::unordered_map<std::string, std::string> kv_store;
+
+std::vector<std::string> parse_resp(const std::string& request)
+{
+    std::vector<std::string> parts;
+    size_t pos = 0;
+    while(true)
+    {
+        pos = request.find('$', pos);
+        if(pos == std::string::npos)
+            break;
+
+        size_t len_end = request.find("\r\n", pos);
+        pos = len_end + 2;
+        size_t data_end = request.find("\r\n", pos);
+
+        parts.push_back(
+            request.substr(pos, data_end - pos)
+        );
+
+        pos = data_end + 2;
+    }
+
+    return parts;
+}
 
 void handle_client(int client_fd)
 {
@@ -23,7 +51,13 @@ void handle_client(int client_fd)
 
         std::string request(buffer, bytes_received);
 
-        if(request.find("PING") != std::string::npos)
+        std::vector<std::string> cmd =
+            parse_resp(request);
+
+        if(cmd.empty())
+            continue;
+
+        if(cmd[0] == "PING")
         {
             std::string response = "+PONG\r\n";
             send(client_fd,
@@ -31,18 +65,9 @@ void handle_client(int client_fd)
                  response.size(),
                  0);
         }
-        else if(request.find("ECHO") != std::string::npos)
+        else if(cmd[0] == "ECHO")
         {
-            size_t pos = request.find("ECHO\r\n");
-
-            size_t start =
-                request.find("\r\n", pos + 6) + 2;
-
-            size_t end =
-                request.find("\r\n", start);
-
-            std::string argument =
-                request.substr(start, end - start);
+            std::string argument = cmd[1];
 
             std::string response =
                 "$" +
@@ -52,9 +77,56 @@ void handle_client(int client_fd)
                 "\r\n";
 
             send(client_fd,
-                 response.c_str(),
-                 response.size(),
-                 0);
+                response.c_str(),
+                response.size(),
+                0);
+        }
+        else if(cmd[0] == "SET")
+        {
+            std::string key = cmd[1];
+            std::string value = cmd[2];
+
+            kv_store[key] = value;
+
+            std::string response = "+OK\r\n";
+
+            send(client_fd,
+                response.c_str(),
+                response.size(),
+                0);
+        }
+
+        else if(cmd[0] == "GET")
+        {
+            std::string key = cmd[1];
+
+            auto it = kv_store.find(key);
+
+            if(it == kv_store.end())
+            {
+                std::string response = "$-1\r\n";
+
+                send(client_fd,
+                    response.c_str(),
+                    response.size(),
+                    0);
+            }
+            else
+            {
+                std::string value = it->second;
+
+                std::string response =
+                    "$" +
+                    std::to_string(value.size()) +
+                    "\r\n" +
+                    value +
+                    "\r\n";
+
+                send(client_fd,
+                    response.c_str(),
+                    response.size(),
+                    0);
+            }
         }
     }
 
