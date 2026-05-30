@@ -10,8 +10,19 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include <chrono>
 
 std::unordered_map<std::string, std::string> kv_store;
+std::unordered_map<std::string, long long> expiry_store;
+
+long long current_time_ms()
+{
+    return std::chrono::duration_cast<
+        std::chrono::milliseconds>(
+            std::chrono::system_clock::now()
+            .time_since_epoch()
+        ).count();
+}
 
 std::vector<std::string> parse_resp(const std::string& request)
 {
@@ -88,6 +99,22 @@ void handle_client(int client_fd)
 
             kv_store[key] = value;
 
+            if(cmd.size() >= 5)
+            {
+                std::string option = cmd[3];
+
+                if(option == "PX" ||
+                  option == "px" ||
+                  option == "Px" ||
+                  option == "pX")
+                {
+                    long long ttl =
+                        std::stoll(cmd[4]);
+
+                    expiry_store[key] =
+                        current_time_ms() + ttl;
+                }
+            }
             std::string response = "+OK\r\n";
 
             send(client_fd,
@@ -100,6 +127,16 @@ void handle_client(int client_fd)
         {
             std::string key = cmd[1];
 
+            auto exp_it = expiry_store.find(key);
+
+            if(exp_it != expiry_store.end())
+            {
+                if(current_time_ms() >= exp_it->second)
+                {
+                    kv_store.erase(key);
+                    expiry_store.erase(key);
+                }
+            }
             auto it = kv_store.find(key);
 
             if(it == kv_store.end())
