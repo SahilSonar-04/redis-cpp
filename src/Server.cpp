@@ -368,6 +368,50 @@ void handle_client(int client_fd)
   close(client_fd);
 }
 
+void connect_to_master()
+{
+    int master_fd =
+        socket(AF_INET, SOCK_STREAM, 0);
+
+    if(master_fd < 0)
+        return;
+
+    sockaddr_in master_addr{};
+
+    master_addr.sin_family = AF_INET;
+    master_addr.sin_port = htons(master_port);
+
+    if(master_host == "localhost")
+    {
+        master_host = "127.0.0.1";
+    }
+
+    inet_pton(
+        AF_INET,
+        master_host.c_str(),
+        &master_addr.sin_addr
+    );
+
+    if(connect(master_fd,
+               (sockaddr*)&master_addr,
+               sizeof(master_addr)) < 0)
+    {
+        close(master_fd);
+        return;
+    }
+
+    std::string ping =
+        "*1\r\n"
+        "$4\r\n"
+        "PING\r\n";
+
+    send(master_fd,
+         ping.c_str(),
+         ping.size(),
+         0);
+
+    close(master_fd);
+}
 int main(int argc, char **argv)
 {
 
@@ -407,7 +451,10 @@ int main(int argc, char **argv)
   }
 
   load_rdb();
-
+  if(is_replica)
+  {
+      connect_to_master();
+  }
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
