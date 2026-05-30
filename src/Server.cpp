@@ -14,210 +14,270 @@
 
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
+std::string redis_dir;
+std::string redis_dbfilename;
 
 long long current_time_ms()
 {
-    return std::chrono::duration_cast<
-        std::chrono::milliseconds>(
-            std::chrono::system_clock::now()
-            .time_since_epoch()
-        ).count();
+  return std::chrono::duration_cast<
+             std::chrono::milliseconds>(
+             std::chrono::system_clock::now()
+                 .time_since_epoch())
+      .count();
 }
 
-std::vector<std::string> parse_resp(const std::string& request)
+std::vector<std::string> parse_resp(const std::string &request)
 {
-    std::vector<std::string> parts;
-    size_t pos = 0;
-    while(true)
-    {
-        pos = request.find('$', pos);
-        if(pos == std::string::npos)
-            break;
+  std::vector<std::string> parts;
+  size_t pos = 0;
+  while (true)
+  {
+    pos = request.find('$', pos);
+    if (pos == std::string::npos)
+      break;
 
-        size_t len_end = request.find("\r\n", pos);
-        pos = len_end + 2;
-        size_t data_end = request.find("\r\n", pos);
+    size_t len_end = request.find("\r\n", pos);
+    pos = len_end + 2;
+    size_t data_end = request.find("\r\n", pos);
 
-        parts.push_back(
-            request.substr(pos, data_end - pos)
-        );
+    parts.push_back(
+        request.substr(pos, data_end - pos));
 
-        pos = data_end + 2;
-    }
+    pos = data_end + 2;
+  }
 
-    return parts;
+  return parts;
 }
 
 void handle_client(int client_fd)
 {
-    while(true)
+  while (true)
+  {
+    char buffer[1024] = {0};
+
+    ssize_t bytes_received =
+        recv(client_fd, buffer, sizeof(buffer), 0);
+
+    if (bytes_received <= 0)
+      break;
+
+    std::string request(buffer, bytes_received);
+
+    std::vector<std::string> cmd =
+        parse_resp(request);
+
+    if (cmd.empty())
+      continue;
+
+    if (cmd[0] == "PING")
     {
-        char buffer[1024] = {0};
+      std::string response = "+PONG\r\n";
+      send(client_fd,
+           response.c_str(),
+           response.size(),
+           0);
+    }
+    else if (cmd[0] == "ECHO")
+    {
+      std::string argument = cmd[1];
 
-        ssize_t bytes_received =
-            recv(client_fd, buffer, sizeof(buffer), 0);
+      std::string response =
+          "$" +
+          std::to_string(argument.size()) +
+          "\r\n" +
+          argument +
+          "\r\n";
 
-        if(bytes_received <= 0)
-            break;
+      send(client_fd,
+           response.c_str(),
+           response.size(),
+           0);
+    }
+    else if (cmd[0] == "SET")
+    {
+      std::string key = cmd[1];
+      std::string value = cmd[2];
 
-        std::string request(buffer, bytes_received);
+      kv_store[key] = value;
 
-        std::vector<std::string> cmd =
-            parse_resp(request);
+      if (cmd.size() >= 5)
+      {
+        std::string option = cmd[3];
 
-        if(cmd.empty())
-            continue;
-
-        if(cmd[0] == "PING")
+        if (option == "PX" ||
+            option == "px" ||
+            option == "Px" ||
+            option == "pX")
         {
-            std::string response = "+PONG\r\n";
-            send(client_fd,
-                 response.c_str(),
-                 response.size(),
-                 0);
+          long long ttl =
+              std::stoll(cmd[4]);
+
+          expiry_store[key] =
+              current_time_ms() + ttl;
         }
-        else if(cmd[0] == "ECHO")
-        {
-            std::string argument = cmd[1];
+      }
+      std::string response = "+OK\r\n";
 
-            std::string response =
-                "$" +
-                std::to_string(argument.size()) +
-                "\r\n" +
-                argument +
-                "\r\n";
-
-            send(client_fd,
-                response.c_str(),
-                response.size(),
-                0);
-        }
-        else if(cmd[0] == "SET")
-        {
-            std::string key = cmd[1];
-            std::string value = cmd[2];
-
-            kv_store[key] = value;
-
-            if(cmd.size() >= 5)
-            {
-                std::string option = cmd[3];
-
-                if(option == "PX" ||
-                  option == "px" ||
-                  option == "Px" ||
-                  option == "pX")
-                {
-                    long long ttl =
-                        std::stoll(cmd[4]);
-
-                    expiry_store[key] =
-                        current_time_ms() + ttl;
-                }
-            }
-            std::string response = "+OK\r\n";
-
-            send(client_fd,
-                response.c_str(),
-                response.size(),
-                0);
-        }
-
-        else if(cmd[0] == "GET")
-        {
-            std::string key = cmd[1];
-
-            auto exp_it = expiry_store.find(key);
-
-            if(exp_it != expiry_store.end())
-            {
-                if(current_time_ms() >= exp_it->second)
-                {
-                    kv_store.erase(key);
-                    expiry_store.erase(key);
-                }
-            }
-            auto it = kv_store.find(key);
-
-            if(it == kv_store.end())
-            {
-                std::string response = "$-1\r\n";
-
-                send(client_fd,
-                    response.c_str(),
-                    response.size(),
-                    0);
-            }
-            else
-            {
-                std::string value = it->second;
-
-                std::string response =
-                    "$" +
-                    std::to_string(value.size()) +
-                    "\r\n" +
-                    value +
-                    "\r\n";
-
-                send(client_fd,
-                    response.c_str(),
-                    response.size(),
-                    0);
-            }
-        }
+      send(client_fd,
+           response.c_str(),
+           response.size(),
+           0);
     }
 
-    close(client_fd);
+    else if (cmd[0] == "GET")
+    {
+      std::string key = cmd[1];
+
+      auto exp_it = expiry_store.find(key);
+
+      if (exp_it != expiry_store.end())
+      {
+        if (current_time_ms() >= exp_it->second)
+        {
+          kv_store.erase(key);
+          expiry_store.erase(key);
+        }
+      }
+      auto it = kv_store.find(key);
+
+      if (it == kv_store.end())
+      {
+        std::string response = "$-1\r\n";
+
+        send(client_fd,
+             response.c_str(),
+             response.size(),
+             0);
+      }
+      else if (cmd[0] == "CONFIG")
+      {
+        if (cmd.size() >= 3 &&
+            cmd[1] == "GET")
+        {
+          std::string parameter = cmd[2];
+          std::string value;
+
+          if (parameter == "dir")
+          {
+            value = redis_dir;
+          }
+          else if (parameter == "dbfilename")
+          {
+            value = redis_dbfilename;
+          }
+
+          std::string response =
+              std::string("*2\r\n") +
+
+              "$" +
+              std::to_string(parameter.size()) +
+              "\r\n" +
+              parameter +
+              "\r\n" +
+
+              "$" +
+              std::to_string(value.size()) +
+              "\r\n" +
+              value +
+              "\r\n";
+
+          send(client_fd,
+               response.c_str(),
+               response.size(),
+               0);
+        }
+      }
+      else
+      {
+        std::string value = it->second;
+
+        std::string response =
+            "$" +
+            std::to_string(value.size()) +
+            "\r\n" +
+            value +
+            "\r\n";
+
+        send(client_fd,
+             response.c_str(),
+             response.size(),
+             0);
+      }
+    }
+  }
+
+  close(client_fd);
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
+
+  for (int i = 1; i < argc; i++)
+  {
+    std::string arg = argv[i];
+
+    if (arg == "--dir" && i + 1 < argc)
+    {
+      redis_dir = argv[++i];
+    }
+    else if (arg == "--dbfilename" && i + 1 < argc)
+    {
+      redis_dbfilename = argv[++i];
+    }
+  }
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
-  
+
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-  if (server_fd < 0) {
-   std::cerr << "Failed to create server socket\n";
-   return 1;
+  if (server_fd < 0)
+  {
+    std::cerr << "Failed to create server socket\n";
+    return 1;
   }
-  
+
   // Since the tester restarts your program quite often, setting SO_REUSEADDR
   // ensures that we don't run into 'Address already in use' errors
   int reuse = 1;
-  if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0) {
+  if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
+  {
     std::cerr << "setsockopt failed\n";
     return 1;
   }
-  
+
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = INADDR_ANY;
   server_addr.sin_port = htons(6379);
-  
-  if (bind(server_fd, (struct sockaddr *) &server_addr, sizeof(server_addr)) != 0) {
+
+  if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) != 0)
+  {
     std::cerr << "Failed to bind to port 6379\n";
     return 1;
   }
-  
+
   int connection_backlog = 5;
-  if (listen(server_fd, connection_backlog) != 0) {
+  if (listen(server_fd, connection_backlog) != 0)
+  {
     std::cerr << "listen failed\n";
     return 1;
   }
-  
+
   std::cout << "Waiting for a client to connect...\n";
-  while(true){
+  while (true)
+  {
     struct sockaddr_in client_addr;
     socklen_t client_addr_len = sizeof(client_addr);
-    int client_fd = accept(server_fd, (struct sockaddr *) &client_addr, &client_addr_len);
-    if(client_fd < 0){
+    int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_addr_len);
+    if (client_fd < 0)
+    {
       std::cerr << "accept_failed\n";
       continue;
     }
     std::cout << "Client connected\n";
     std::thread(handle_client, client_fd).detach(); // Handle each client in a new thread
   }
-  
+
   close(server_fd);
   return 0;
 }
