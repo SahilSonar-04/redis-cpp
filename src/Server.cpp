@@ -21,6 +21,11 @@ std::string redis_dbfilename;
 std::string master_host;
 std::string master_replid =
     "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
+const std::string empty_rdb =
+    "\x52\x45\x44\x49\x53\x30\x30\x31\x31\xfa\x09\x72\x65\x64\x69\x73"
+    "\x2d\x76\x65\x72\x05\x37\x2e\x32\x2e\x30\xfa\x0a\x72\x65\x64\x69"
+    "\x73\x2d\x62\x69\x74\x73\xc0\x40\xfa\x05\x63\x74\x69\x6d\x65\xc2"
+    "\xb0\xca\xa5\x64\xf0\x63\xfb\x03\xfd\x00\x01\x02\xfb\xff";
 
 long long master_repl_offset = 0;
 bool is_replica = false;
@@ -377,13 +382,32 @@ void handle_client(int client_fd)
         std::string response =
             "+FULLRESYNC " +
             master_replid +
-            " " +
-            std::to_string(master_repl_offset) +
-            "\r\n";
+            " 0\r\n";
 
         send(client_fd,
             response.c_str(),
             response.size(),
+            0);
+
+        const std::string empty_rdb =
+            "\x52\x45\x44\x49\x53\x30\x30\x31\x31\xfa\x09\x72\x65\x64\x69\x73"
+            "\x2d\x76\x65\x72\x05\x37\x2e\x32\x2e\x30\xfa\x0a\x72\x65\x64\x69"
+            "\x73\x2d\x62\x69\x74\x73\xc0\x40\xfa\x05\x63\x74\x69\x6d\x65\xc2"
+            "\xb0\xca\xa5\x64\xf0\x63\xfb\x03\xfd\x00\x01\x02\xfb\xff";
+
+        std::string header =
+            "$" +
+            std::to_string(empty_rdb.size()) +
+            "\r\n";
+
+        send(client_fd,
+            header.c_str(),
+            header.size(),
+            0);
+
+        send(client_fd,
+            empty_rdb.data(),
+            empty_rdb.size(),
             0);
     }
   }
