@@ -149,49 +149,47 @@ void handle_client(int client_fd)
              response.size(),
              0);
       }
-      else if (cmd[0] == "CONFIG")
-      {
-        if (cmd.size() >= 3 &&
-            cmd[1] == "GET")
-        {
-          std::string parameter = cmd[2];
-          std::string value;
-
-          if (parameter == "dir")
-          {
-            value = redis_dir;
-          }
-          else if (parameter == "dbfilename")
-          {
-            value = redis_dbfilename;
-          }
-
-          std::string response =
-              std::string("*2\r\n") +
-
-              "$" +
-              std::to_string(parameter.size()) +
-              "\r\n" +
-              parameter +
-              "\r\n" +
-
-              "$" +
-              std::to_string(value.size()) +
-              "\r\n" +
-              value +
-              "\r\n";
-
-          send(client_fd,
-               response.c_str(),
-               response.size(),
-               0);
-        }
-      }
       else
       {
         std::string value = it->second;
 
         std::string response =
+            "$" +
+            std::to_string(value.size()) +
+            "\r\n" +
+            value +
+            "\r\n";
+
+        send(client_fd,
+             response.c_str(),
+             response.size(),
+             0);
+      }
+    }
+    else if (cmd[0] == "CONFIG")
+    {
+      if (cmd.size() >= 3 &&
+          cmd[1] == "GET")
+      {
+        std::string parameter = cmd[2];
+        std::string value;
+
+        if (parameter == "dir")
+        {
+          value = redis_dir;
+        }
+        else if (parameter == "dbfilename")
+        {
+          value = redis_dbfilename;
+        }
+
+        std::string response =
+            std::string("*2\r\n") +
+            "$" +
+            std::to_string(parameter.size()) +
+            "\r\n" +
+            parameter +
+            "\r\n" +
             "$" +
             std::to_string(value.size()) +
             "\r\n" +
