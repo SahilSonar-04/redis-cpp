@@ -20,6 +20,8 @@ std::string redis_dbfilename;
 
 void load_rdb()
 {
+    if(redis_dir.empty() || redis_dbfilename.empty()) return;
+    
     std::string path =
         redis_dir + "/" + redis_dbfilename;
 
