@@ -19,7 +19,10 @@ std::unordered_map<std::string, long long> expiry_store;
 std::string redis_dir;
 std::string redis_dbfilename;
 std::string master_host;
+std::string master_replid =
+    "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
 
+long long master_repl_offset = 0;
 bool is_replica = false;
 int master_port = 6379;
 int server_port = 6379;
@@ -338,7 +341,13 @@ void handle_client(int client_fd)
             }
             else
             {
-                info = "role:master";
+                info =
+                  "role:master\r\n"
+                  "master_replid:" +
+                  master_replid +
+                  "\r\n"
+                  "master_repl_offset:" +
+                  std::to_string(master_repl_offset);
             }
 
             std::string response =
