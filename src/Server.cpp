@@ -390,7 +390,11 @@ void handle_client(int client_fd)
             response.c_str(),
             response.size(),
             0);
-
+        
+        std::cerr << "RDB size = "
+          << empty_rdb.size()
+          << std::endl;
+          
         std::string header =
             "$" +
             std::to_string(empty_rdb.size()) +
@@ -402,9 +406,25 @@ void handle_client(int client_fd)
             0);
 
         send(client_fd,
-            empty_rdb.data(),
-            empty_rdb.size(),
-            0);
+          header.c_str(),
+          header.size(),
+          0);
+
+      size_t sent = 0;
+
+      while(sent < empty_rdb.size())
+      {
+          ssize_t n =
+              send(client_fd,
+                  empty_rdb.data() + sent,
+                  empty_rdb.size() - sent,
+                  0);
+
+          if(n <= 0)
+              break;
+
+          sent += n;
+      }
     }
   }
 
