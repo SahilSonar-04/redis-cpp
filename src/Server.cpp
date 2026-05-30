@@ -35,6 +35,8 @@ const std::string empty_rdb =
     "\xc0\x00"
     "\xff\xf0\x6e\x3b\xfe\xc0\xff\x5a\xa2";
 
+std::vector<int> replica_fds;
+
 long long master_repl_offset = 0;
 bool is_replica = false;
 int master_port = 6379;
@@ -213,6 +215,13 @@ void handle_client(int client_fd)
       std::string value = cmd[2];
 
       kv_store[key] = value;
+      for(int replica_fd : replica_fds)
+      {
+          send(replica_fd,
+              request.c_str(),
+              request.size(),
+              0);
+      }
 
       if (cmd.size() >= 5)
       {
@@ -387,6 +396,8 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "PSYNC")
     {
+        replica_fds.push_back(client_fd);
+
         std::string response =
             "+FULLRESYNC " +
             master_replid +
