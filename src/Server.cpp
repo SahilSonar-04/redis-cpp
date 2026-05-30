@@ -63,7 +63,7 @@ void load_rdb()
     {
         if(data[i] == 0xFB)
         {
-            i += 3; // skip hash table size bytes
+            i += 3;
 
             while(i < data.size())
             {
@@ -188,26 +188,14 @@ void handle_client(int client_fd)
     if (cmd[0] == "PING")
     {
       std::string response = "+PONG\r\n";
-      send(client_fd,
-           response.c_str(),
-           response.size(),
-           0);
+      send(client_fd, response.c_str(), response.size(), 0);
     }
     else if (cmd[0] == "ECHO")
     {
       std::string argument = cmd[1];
-
       std::string response =
-          "$" +
-          std::to_string(argument.size()) +
-          "\r\n" +
-          argument +
-          "\r\n";
-
-      send(client_fd,
-           response.c_str(),
-           response.size(),
-           0);
+          "$" + std::to_string(argument.size()) + "\r\n" + argument + "\r\n";
+      send(client_fd, response.c_str(), response.size(), 0);
     }
     else if (cmd[0] == "SET")
     {
@@ -217,42 +205,26 @@ void handle_client(int client_fd)
       kv_store[key] = value;
       for(int replica_fd : replica_fds)
       {
-          send(replica_fd,
-              request.c_str(),
-              request.size(),
-              0);
+          send(replica_fd, request.c_str(), request.size(), 0);
       }
 
       if (cmd.size() >= 5)
       {
         std::string option = cmd[3];
-
-        if (option == "PX" ||
-            option == "px" ||
-            option == "Px" ||
-            option == "pX")
+        if (option == "PX" || option == "px" || option == "Px" || option == "pX")
         {
-          long long ttl =
-              std::stoll(cmd[4]);
-
-          expiry_store[key] =
-              current_time_ms() + ttl;
+          long long ttl = std::stoll(cmd[4]);
+          expiry_store[key] = current_time_ms() + ttl;
         }
       }
       std::string response = "+OK\r\n";
-
-      send(client_fd,
-           response.c_str(),
-           response.size(),
-           0);
+      send(client_fd, response.c_str(), response.size(), 0);
     }
-
     else if (cmd[0] == "GET")
     {
       std::string key = cmd[1];
 
       auto exp_it = expiry_store.find(key);
-
       if (exp_it != expiry_store.end())
       {
         if (current_time_ms() >= exp_it->second)
@@ -266,95 +238,49 @@ void handle_client(int client_fd)
       if (it == kv_store.end())
       {
         std::string response = "$-1\r\n";
-
-        send(client_fd,
-             response.c_str(),
-             response.size(),
-             0);
+        send(client_fd, response.c_str(), response.size(), 0);
       }
       else
       {
         std::string value = it->second;
-
         std::string response =
-            "$" +
-            std::to_string(value.size()) +
-            "\r\n" +
-            value +
-            "\r\n";
-
-        send(client_fd,
-             response.c_str(),
-             response.size(),
-             0);
+            "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
+        send(client_fd, response.c_str(), response.size(), 0);
       }
     }
     else if (cmd[0] == "CONFIG")
     {
-      if (cmd.size() >= 3 &&
-          cmd[1] == "GET")
+      if (cmd.size() >= 3 && cmd[1] == "GET")
       {
         std::string parameter = cmd[2];
         std::string value;
 
-        if (parameter == "dir")
-        {
-          value = redis_dir;
-        }
-        else if (parameter == "dbfilename")
-        {
-          value = redis_dbfilename;
-        }
+        if (parameter == "dir") value = redis_dir;
+        else if (parameter == "dbfilename") value = redis_dbfilename;
 
         std::string response =
             std::string("*2\r\n") +
-            "$" +
-            std::to_string(parameter.size()) +
-            "\r\n" +
-            parameter +
-            "\r\n" +
-            "$" +
-            std::to_string(value.size()) +
-            "\r\n" +
-            value +
-            "\r\n";
+            "$" + std::to_string(parameter.size()) + "\r\n" + parameter + "\r\n" +
+            "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
 
-        send(client_fd,
-             response.c_str(),
-             response.size(),
-             0);
+        send(client_fd, response.c_str(), response.size(), 0);
       }
     }
     else if(cmd[0] == "KEYS")
     {
-        if(cmd.size() >= 2 &&
-          cmd[1] == "*")
+        if(cmd.size() >= 2 && cmd[1] == "*")
         {
-            std::string response =
-                "*" +
-                std::to_string(kv_store.size()) +
-                "\r\n";
-
+            std::string response = "*" + std::to_string(kv_store.size()) + "\r\n";
             for(auto& pair : kv_store)
             {
-                response +=
-                    "$" +
-                    std::to_string(pair.first.size()) +
-                    "\r\n" +
-                    pair.first +
-                    "\r\n";
+                response += "$" + std::to_string(pair.first.size()) + "\r\n" + pair.first + "\r\n";
             }
-
-            send(client_fd,
-                response.c_str(),
-                response.size(),
-                0);
+            send(client_fd, response.c_str(), response.size(), 0);
         }
     }
     else if(cmd[0] == "INFO")
     {
-        if(cmd.size() >= 2 &&
-          cmd[1] == "replication")
+        if(cmd.size() >= 2 && cmd[1] == "replication")
         {
             std::string info;
             if(is_replica)
@@ -365,206 +291,216 @@ void handle_client(int client_fd)
             {
                 info =
                   "role:master\r\n"
-                  "master_replid:" +
-                  master_replid +
-                  "\r\n"
-                  "master_repl_offset:" +
-                  std::to_string(master_repl_offset);
+                  "master_replid:" + master_replid + "\r\n"
+                  "master_repl_offset:" + std::to_string(master_repl_offset);
             }
 
             std::string response =
-                "$" +
-                std::to_string(info.size()) +
-                "\r\n" +
-                info +
-                "\r\n";
-
-            send(client_fd,
-                response.c_str(),
-                response.size(),
-                0);
+                "$" + std::to_string(info.size()) + "\r\n" + info + "\r\n";
+            send(client_fd, response.c_str(), response.size(), 0);
         }
     }
     else if(cmd[0] == "REPLCONF")
     {
         std::string response = "+OK\r\n";
-
-        send(client_fd,
-            response.c_str(),
-            response.size(),
-            0);
+        send(client_fd, response.c_str(), response.size(), 0);
     }
     else if(cmd[0] == "PSYNC")
     {
         replica_fds.push_back(client_fd);
 
-        std::string response =
-            "+FULLRESYNC " +
-            master_replid +
-            " 0\r\n";
+        std::string response = "+FULLRESYNC " + master_replid + " 0\r\n";
+        send(client_fd, response.c_str(), response.size(), 0);
 
-        send(client_fd,
-            response.c_str(),
-            response.size(),
-            0);
-
-        std::string header =
-            "$" +
-            std::to_string(empty_rdb.size()) +
-            "\r\n";
-
-        send(client_fd,
-            header.c_str(),
-            header.size(),
-            0);
-
-        send(client_fd,
-            empty_rdb.data(),
-            empty_rdb.size(),
-            0);
+        std::string header = "$" + std::to_string(empty_rdb.size()) + "\r\n";
+        send(client_fd, header.c_str(), header.size(), 0);
+        send(client_fd, empty_rdb.data(), empty_rdb.size(), 0);
     }
   }
 
   close(client_fd);
 }
 
+// Apply a parsed RESP command in replica context (no response sent to master)
+void apply_replica_command(const std::vector<std::string>& parts)
+{
+    if (parts.empty()) return;
+
+    std::string cmd_name = parts[0];
+    for (auto& c : cmd_name) c = toupper(c);
+
+    if (cmd_name == "SET" && parts.size() >= 3)
+    {
+        std::string key   = parts[1];
+        std::string value = parts[2];
+        kv_store[key] = value;
+
+        if (parts.size() >= 5)
+        {
+            std::string opt = parts[3];
+            for (auto& c : opt) c = toupper(c);
+
+            if (opt == "PX")
+            {
+                long long ttl = std::stoll(parts[4]);
+                expiry_store[key] = current_time_ms() + ttl;
+            }
+            else if (opt == "EX")
+            {
+                long long ttl = std::stoll(parts[4]) * 1000;
+                expiry_store[key] = current_time_ms() + ttl;
+            }
+        }
+    }
+    else if (cmd_name == "DEL" && parts.size() >= 2)
+    {
+        for (size_t i = 1; i < parts.size(); i++)
+        {
+            kv_store.erase(parts[i]);
+            expiry_store.erase(parts[i]);
+        }
+    }
+}
+
 void connect_to_master()
 {
-    int master_fd =
-        socket(AF_INET, SOCK_STREAM, 0);
-
-    if(master_fd < 0)
-        return;
+    int master_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if(master_fd < 0) return;
 
     sockaddr_in master_addr{};
-
     master_addr.sin_family = AF_INET;
     master_addr.sin_port = htons(master_port);
 
-    if(master_host == "localhost")
-    {
-        master_host = "127.0.0.1";
-    }
+    if(master_host == "localhost") master_host = "127.0.0.1";
 
-    inet_pton(
-        AF_INET,
-        master_host.c_str(),
-        &master_addr.sin_addr
-    );
+    inet_pton(AF_INET, master_host.c_str(), &master_addr.sin_addr);
 
-    if(connect(master_fd,
-               (sockaddr*)&master_addr,
-               sizeof(master_addr)) < 0)
+    if(connect(master_fd, (sockaddr*)&master_addr, sizeof(master_addr)) < 0)
     {
         close(master_fd);
         return;
     }
 
-    char buffer[1024] = {0};
+    char buffer[4096];
 
     // PING
-    std::string ping =
-        "*1\r\n"
-        "$4\r\n"
-        "PING\r\n";
-
-    send(master_fd,
-         ping.c_str(),
-         ping.size(),
-         0);
-
-    recv(master_fd,
-         buffer,
-         sizeof(buffer),
-         0);
+    std::string ping = "*1\r\n$4\r\nPING\r\n";
+    send(master_fd, ping.c_str(), ping.size(), 0);
+    recv(master_fd, buffer, sizeof(buffer), 0);
 
     // REPLCONF listening-port <PORT>
+    std::string port_str = std::to_string(server_port);
     std::string replconf_port =
-        "*3\r\n"
-        "$8\r\n"
-        "REPLCONF\r\n"
-        "$14\r\n"
-        "listening-port\r\n"
-        "$" +
-        std::to_string(
-            std::to_string(server_port).size()) +
-        "\r\n" +
-        std::to_string(server_port) +
-        "\r\n";
-
-    send(master_fd,
-         replconf_port.c_str(),
-         replconf_port.size(),
-         0);
-
-    recv(master_fd,
-         buffer,
-         sizeof(buffer),
-         0);
+        "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n"
+        "$" + std::to_string(port_str.size()) + "\r\n" + port_str + "\r\n";
+    send(master_fd, replconf_port.c_str(), replconf_port.size(), 0);
+    recv(master_fd, buffer, sizeof(buffer), 0);
 
     // REPLCONF capa psync2
     std::string replconf_capa =
-        "*3\r\n"
-        "$8\r\n"
-        "REPLCONF\r\n"
-        "$4\r\n"
-        "capa\r\n"
-        "$6\r\n"
-        "psync2\r\n";
-
-    send(master_fd,
-         replconf_capa.c_str(),
-         replconf_capa.size(),
-         0);
-
-    recv(master_fd,
-         buffer,
-         sizeof(buffer),
-         0);
+        "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
+    send(master_fd, replconf_capa.c_str(), replconf_capa.size(), 0);
+    recv(master_fd, buffer, sizeof(buffer), 0);
 
     // PSYNC ? -1
     std::string psync =
-        "*3\r\n"
-        "$5\r\n"
-        "PSYNC\r\n"
-        "$1\r\n"
-        "?\r\n"
-        "$2\r\n"
-        "-1\r\n";
+        "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
+    send(master_fd, psync.c_str(), psync.size(), 0);
 
-    send(master_fd,
-        psync.c_str(),
-        psync.size(),
-        0);
+    // Receive FULLRESYNC + RDB (may all arrive in one or more TCP segments)
+    // We read until we've consumed the RDB, then fall through to propagation loop.
+    // Strategy: read until we see the RDB header "$<N>\r\n" and skip N bytes of RDB data.
+    std::string incoming;
+    bool rdb_consumed = false;
 
-    // receive FULLRESYNC response
-    memset(buffer, 0, sizeof(buffer));
+    while (!rdb_consumed)
+    {
+        memset(buffer, 0, sizeof(buffer));
+        ssize_t n = recv(master_fd, buffer, sizeof(buffer), 0);
+        if (n <= 0) return;
+        incoming.append(buffer, n);
 
-    recv(master_fd,
-        buffer,
-        sizeof(buffer),
-        0);
+        // Look for the RDB bulk-string header after the FULLRESYNC line
+        // FULLRESYNC ends with \r\n, then comes $<len>\r\n<rdb bytes>
+        size_t dollar = incoming.find('$');
+        if (dollar == std::string::npos) continue;
+
+        size_t hdr_end = incoming.find("\r\n", dollar);
+        if (hdr_end == std::string::npos) continue;
+
+        int rdb_len = std::stoi(incoming.substr(dollar + 1, hdr_end - dollar - 1));
+        size_t rdb_start = hdr_end + 2;
+
+        if (incoming.size() >= rdb_start + (size_t)rdb_len)
+        {
+            // We have the full RDB; trim it off and keep any trailing bytes
+            incoming.erase(0, rdb_start + rdb_len);
+            rdb_consumed = true;
+        }
+    }
+
+    // Now `incoming` may already contain the first propagated command bytes.
+    // Enter the propagation loop: parse full RESP arrays and apply them silently.
+    while (true)
+    {
+        // Try to parse as many complete RESP arrays as possible from `incoming`
+        while (true)
+        {
+            if (incoming.empty() || incoming[0] != '*') break;
+
+            size_t first_crlf = incoming.find("\r\n");
+            if (first_crlf == std::string::npos) break;
+
+            int num_args = std::stoi(incoming.substr(1, first_crlf - 1));
+            size_t pos = first_crlf + 2;
+
+            std::vector<std::string> parts;
+            bool complete = true;
+
+            for (int i = 0; i < num_args; i++)
+            {
+                if (pos >= incoming.size() || incoming[pos] != '$')
+                { complete = false; break; }
+
+                size_t len_end = incoming.find("\r\n", pos);
+                if (len_end == std::string::npos) { complete = false; break; }
+
+                int bulk_len = std::stoi(incoming.substr(pos + 1, len_end - pos - 1));
+                size_t data_start = len_end + 2;
+
+                if (data_start + (size_t)bulk_len + 2 > incoming.size())
+                { complete = false; break; }
+
+                parts.push_back(incoming.substr(data_start, bulk_len));
+                pos = data_start + bulk_len + 2;
+            }
+
+            if (!complete) break;
+
+            incoming.erase(0, pos);
+            apply_replica_command(parts);
+        }
+
+        // Read more data from master
+        memset(buffer, 0, sizeof(buffer));
+        ssize_t n = recv(master_fd, buffer, sizeof(buffer), 0);
+        if (n <= 0) break;
+        incoming.append(buffer, n);
+    }
 }
 
 int main(int argc, char **argv)
 {
-
   for (int i = 1; i < argc; i++)
   {
     std::string arg = argv[i];
 
     if (arg == "--dir" && i + 1 < argc)
-    {
       redis_dir = argv[++i];
-    }
     else if (arg == "--dbfilename" && i + 1 < argc)
-    {
       redis_dbfilename = argv[++i];
-    }
     else if (arg == "--port" && i + 1 < argc)
-    {
-        server_port = std::stoi(argv[++i]);
-    }
+      server_port = std::stoi(argv[++i]);
     else if(arg == "--replicaof" && i + 1 < argc)
     {
         is_replica = true;
@@ -573,23 +509,21 @@ int main(int argc, char **argv)
 
         if(space_pos != std::string::npos)
         {
-            master_host =
-                replica_arg.substr(0, space_pos);
-
-            master_port =
-                std::stoi(
-                    replica_arg.substr(space_pos + 1)
-                );
+            master_host = replica_arg.substr(0, space_pos);
+            master_port = std::stoi(replica_arg.substr(space_pos + 1));
         }
     }
   }
 
   load_rdb();
+
   if(is_replica)
   {
-      connect_to_master();
+      // Run the master connection in a background thread so the server
+      // can still accept client connections while receiving propagated commands.
+      std::thread(connect_to_master).detach();
   }
-  // Flush after every std::cout / std::cerr
+
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
 
@@ -600,8 +534,6 @@ int main(int argc, char **argv)
     return 1;
   }
 
-  // Since the tester restarts your program quite often, setting SO_REUSEADDR
-  // ensures that we don't run into 'Address already in use' errors
   int reuse = 1;
   if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
   {
@@ -639,7 +571,7 @@ int main(int argc, char **argv)
       continue;
     }
     std::cout << "Client connected\n";
-    std::thread(handle_client, client_fd).detach(); // Handle each client in a new thread
+    std::thread(handle_client, client_fd).detach();
   }
 
   close(server_fd);
