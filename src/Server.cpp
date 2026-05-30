@@ -462,7 +462,28 @@ void connect_to_master()
          sizeof(buffer),
          0);
 
-    // DO NOT close master_fd yet
+    // PSYNC ? -1
+    std::string psync =
+        "*3\r\n"
+        "$5\r\n"
+        "PSYNC\r\n"
+        "$1\r\n"
+        "?\r\n"
+        "$2\r\n"
+        "-1\r\n";
+
+    send(master_fd,
+        psync.c_str(),
+        psync.size(),
+        0);
+
+    // receive FULLRESYNC response
+    memset(buffer, 0, sizeof(buffer));
+
+    recv(master_fd,
+        buffer,
+        sizeof(buffer),
+        0);
 }
 
 int main(int argc, char **argv)
