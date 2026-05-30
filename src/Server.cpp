@@ -11,11 +11,62 @@
 #include <unordered_map>
 #include <vector>
 #include <chrono>
+#include <fstream>
 
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::string redis_dir;
 std::string redis_dbfilename;
+
+void load_rdb()
+{
+    std::string path =
+        redis_dir + "/" + redis_dbfilename;
+
+    std::ifstream file(path, std::ios::binary);
+
+    if(!file.is_open())
+        return;
+
+    std::vector<unsigned char> data(
+        (std::istreambuf_iterator<char>(file)),
+        std::istreambuf_iterator<char>()
+    );
+
+    for(size_t i = 0; i < data.size(); i++)
+    {
+        if(data[i] == 0x00) // string type
+        {
+            if(i + 1 >= data.size())
+                continue;
+
+            int key_len = data[i + 1];
+
+            if(i + 2 + key_len >= data.size())
+                continue;
+
+            std::string key(
+                data.begin() + i + 2,
+                data.begin() + i + 2 + key_len
+            );
+
+            int value_len =
+                data[i + 2 + key_len];
+
+            if(i + 3 + key_len + value_len >
+               data.size())
+                continue;
+
+            std::string value(
+                data.begin() + i + 3 + key_len,
+                data.begin() + i + 3 + key_len + value_len
+            );
+
+            kv_store[key] = value;
+            break;
+        }
+    }
+}
 
 long long current_time_ms()
 {
@@ -202,6 +253,32 @@ void handle_client(int client_fd)
              0);
       }
     }
+    else if(cmd[0] == "KEYS")
+    {
+        if(cmd.size() >= 2 &&
+          cmd[1] == "*")
+        {
+            std::string response =
+                "*" +
+                std::to_string(kv_store.size()) +
+                "\r\n";
+
+            for(auto& pair : kv_store)
+            {
+                response +=
+                    "$" +
+                    std::to_string(pair.first.size()) +
+                    "\r\n" +
+                    pair.first +
+                    "\r\n";
+            }
+
+            send(client_fd,
+                response.c_str(),
+                response.size(),
+                0);
+        }
+    }
   }
 
   close(client_fd);
@@ -223,6 +300,9 @@ int main(int argc, char **argv)
       redis_dbfilename = argv[++i];
     }
   }
+
+  load_rdb();
+  
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
