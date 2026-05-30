@@ -18,7 +18,10 @@ std::unordered_map<std::string, long long> expiry_store;
 
 std::string redis_dir;
 std::string redis_dbfilename;
+std::string master_host;
 
+bool is_replica = false;
+int master_port = 6379;
 int server_port = 6379;
 
 void load_rdb()
@@ -328,8 +331,15 @@ void handle_client(int client_fd)
         if(cmd.size() >= 2 &&
           cmd[1] == "replication")
         {
-            std::string info =
-                "role:master";
+            std::string info;
+            if(is_replica)
+            {
+                info = "role:slave";
+            }
+            else
+            {
+                info = "role:master";
+            }
 
             std::string response =
                 "$" +
@@ -367,6 +377,23 @@ int main(int argc, char **argv)
     else if (arg == "--port" && i + 1 < argc)
     {
         server_port = std::stoi(argv[++i]);
+    }
+    else if(arg == "--replicaof" && i + 1 < argc)
+    {
+        is_replica = true;
+        std::string replica_arg = argv[++i];
+        size_t space_pos = replica_arg.find(' ');
+
+        if(space_pos != std::string::npos)
+        {
+            master_host =
+                replica_arg.substr(0, space_pos);
+
+            master_port =
+                std::stoi(
+                    replica_arg.substr(space_pos + 1)
+                );
+        }
     }
   }
 
