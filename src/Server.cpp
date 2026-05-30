@@ -22,12 +22,18 @@ std::string master_host;
 std::string master_replid =
     "8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb";
 const std::string empty_rdb =
-    "\x52\x45\x44\x49\x53\x30\x30\x31\x31\xfa\x09\x72\x65\x64\x69\x73"
-    "\x2d\x76\x65\x72\x06\x37\x2e\x32\x2e\x30\xfa\x0a\x72\x65\x64\x69"
-    "\x73\x2d\x62\x69\x74\x73\xc0\x40\xfa\x05\x63\x74\x69\x6d\x65\xc2"
-    "\x6d\x08\xbc\x65\xfa\x08\x75\x73\x65\x64\x2d\x6d\x65\x6d\xc2\xb0"
-    "\xc4\x10\x00\xfa\x08\x61\x6f\x66\x2d\x62\x61\x73\x65\xc0\x00\xff"
-    "\xf0\x6e\x3b\xfe\xc0\xff\x5a\xa2";
+    "\x52\x45\x44\x49\x53\x30\x30\x31\x31"
+    "\xfa\x09\x72\x65\x64\x69\x73\x2d\x76\x65\x72"
+    "\x05\x37\x2e\x32\x2e\x30"
+    "\xfa\x0a\x72\x65\x64\x69\x73\x2d\x62\x69\x74\x73"
+    "\xc0\x40"
+    "\xfa\x05\x63\x74\x69\x6d\x65"
+    "\xc2\x6d\x08\xbc\x65"
+    "\xfa\x08\x75\x73\x65\x64\x2d\x6d\x65\x6d"
+    "\xc2\xb0\xc4\x10\x00"
+    "\xfa\x08\x61\x6f\x66\x2d\x62\x61\x73\x65"
+    "\xc0\x00"
+    "\xff\xf0\x6e\x3b\xfe\xc0\xff\x5a\xa2";
 
 long long master_repl_offset = 0;
 bool is_replica = false;
@@ -390,11 +396,7 @@ void handle_client(int client_fd)
             response.c_str(),
             response.size(),
             0);
-        
-        std::cerr << "RDB size = "
-          << empty_rdb.size()
-          << std::endl;
-          
+
         std::string header =
             "$" +
             std::to_string(empty_rdb.size()) +
@@ -406,25 +408,9 @@ void handle_client(int client_fd)
             0);
 
         send(client_fd,
-          header.c_str(),
-          header.size(),
-          0);
-
-      size_t sent = 0;
-
-      while(sent < empty_rdb.size())
-      {
-          ssize_t n =
-              send(client_fd,
-                  empty_rdb.data() + sent,
-                  empty_rdb.size() - sent,
-                  0);
-
-          if(n <= 0)
-              break;
-
-          sent += n;
-      }
+            empty_rdb.data(),
+            empty_rdb.size(),
+            0);
     }
   }
 
