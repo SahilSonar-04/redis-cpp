@@ -372,6 +372,20 @@ void handle_client(int client_fd)
             response.size(),
             0);
     }
+    else if(cmd[0] == "PSYNC")
+    {
+        std::string response =
+            "+FULLRESYNC " +
+            master_replid +
+            " " +
+            std::to_string(master_repl_offset) +
+            "\r\n";
+
+        send(client_fd,
+            response.c_str(),
+            response.size(),
+            0);
+    }
   }
 
   close(client_fd);
