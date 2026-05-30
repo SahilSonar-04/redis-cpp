@@ -323,6 +323,27 @@ void handle_client(int client_fd)
                 0);
         }
     }
+    else if(cmd[0] == "INFO")
+    {
+        if(cmd.size() >= 2 &&
+          cmd[1] == "replication")
+        {
+            std::string info =
+                "role:master";
+
+            std::string response =
+                "$" +
+                std::to_string(info.size()) +
+                "\r\n" +
+                info +
+                "\r\n";
+
+            send(client_fd,
+                response.c_str(),
+                response.size(),
+                0);
+        }
+    }
   }
 
   close(client_fd);
