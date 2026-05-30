@@ -25,45 +25,41 @@ void load_rdb()
 
     std::ifstream file(path, std::ios::binary);
 
-    if(!file.is_open())
+    if (!file.is_open())
         return;
 
     std::vector<unsigned char> data(
         (std::istreambuf_iterator<char>(file)),
-        std::istreambuf_iterator<char>()
-    );
+        std::istreambuf_iterator<char>());
 
-    for(size_t i = 0; i < data.size(); i++)
+    for (size_t i = 0; i < data.size(); i++)
     {
-        if(data[i] == 0x00) // string type
+        if (data[i] == 0xFB)
         {
-            if(i + 1 >= data.size())
-                continue;
+            i += 3; // skip hash table size bytes
+
+            if (i >= data.size())
+                return;
+
+            if (data[i] != 0x00)
+                return;
 
             int key_len = data[i + 1];
 
-            if(i + 2 + key_len >= data.size())
-                continue;
-
             std::string key(
                 data.begin() + i + 2,
-                data.begin() + i + 2 + key_len
-            );
+                data.begin() + i + 2 + key_len);
 
             int value_len =
                 data[i + 2 + key_len];
 
-            if(i + 3 + key_len + value_len >
-               data.size())
-                continue;
-
             std::string value(
                 data.begin() + i + 3 + key_len,
-                data.begin() + i + 3 + key_len + value_len
-            );
+                data.begin() + i + 3 + key_len + value_len);
 
             kv_store[key] = value;
-            break;
+
+            return;
         }
     }
 }
@@ -302,7 +298,7 @@ int main(int argc, char **argv)
   }
 
   load_rdb();
-  
+
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
