@@ -400,6 +400,9 @@ void connect_to_master()
         return;
     }
 
+    char buffer[1024] = {0};
+
+    // PING
     std::string ping =
         "*1\r\n"
         "$4\r\n"
@@ -410,8 +413,58 @@ void connect_to_master()
          ping.size(),
          0);
 
-    close(master_fd);
+    recv(master_fd,
+         buffer,
+         sizeof(buffer),
+         0);
+
+    // REPLCONF listening-port <PORT>
+    std::string replconf_port =
+        "*3\r\n"
+        "$8\r\n"
+        "REPLCONF\r\n"
+        "$14\r\n"
+        "listening-port\r\n"
+        "$" +
+        std::to_string(
+            std::to_string(server_port).size()) +
+        "\r\n" +
+        std::to_string(server_port) +
+        "\r\n";
+
+    send(master_fd,
+         replconf_port.c_str(),
+         replconf_port.size(),
+         0);
+
+    recv(master_fd,
+         buffer,
+         sizeof(buffer),
+         0);
+
+    // REPLCONF capa psync2
+    std::string replconf_capa =
+        "*3\r\n"
+        "$8\r\n"
+        "REPLCONF\r\n"
+        "$4\r\n"
+        "capa\r\n"
+        "$6\r\n"
+        "psync2\r\n";
+
+    send(master_fd,
+         replconf_capa.c_str(),
+         replconf_capa.size(),
+         0);
+
+    recv(master_fd,
+         buffer,
+         sizeof(buffer),
+         0);
+
+    // DO NOT close master_fd yet
 }
+
 int main(int argc, char **argv)
 {
 
