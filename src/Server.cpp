@@ -44,7 +44,38 @@ void load_rdb()
             while(i < data.size())
             {
                 if(data[i] == 0xFF)
-                    return; // end of RDB
+                    return;
+
+                long long expiry = -1;
+
+                if(data[i] == 0xFC)
+                {
+                    expiry = 0;
+
+                    for(int b = 0; b < 8; b++)
+                    {
+                        expiry |=
+                            ((long long)data[i + 1 + b])
+                            << (8 * b);
+                    }
+
+                    i += 9;
+                }
+                else if(data[i] == 0xFD)
+                {
+                    long long seconds = 0;
+
+                    for(int b = 0; b < 4; b++)
+                    {
+                        seconds |=
+                            ((long long)data[i + 1 + b])
+                            << (8 * b);
+                    }
+
+                    expiry = seconds * 1000;
+
+                    i += 5;
+                }
 
                 if(data[i] != 0x00)
                 {
@@ -66,6 +97,11 @@ void load_rdb()
                     data.begin() + i + 3 + key_len + value_len);
 
                 kv_store[key] = value;
+
+                if(expiry != -1)
+                {
+                    expiry_store[key] = expiry;
+                }
 
                 i += 3 + key_len + value_len - 1;
             }
