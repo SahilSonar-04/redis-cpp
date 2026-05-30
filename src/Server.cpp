@@ -15,8 +15,11 @@
 
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
+
 std::string redis_dir;
 std::string redis_dbfilename;
+
+int server_port = 6379;
 
 void load_rdb()
 {
@@ -340,6 +343,10 @@ int main(int argc, char **argv)
     {
       redis_dbfilename = argv[++i];
     }
+    else if (arg == "--port" && i + 1 < argc)
+    {
+        server_port = std::stoi(argv[++i]);
+    }
   }
 
   load_rdb();
@@ -367,7 +374,7 @@ int main(int argc, char **argv)
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = INADDR_ANY;
-  server_addr.sin_port = htons(6379);
+  server_addr.sin_port = htons(server_port);
 
   if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) != 0)
   {
