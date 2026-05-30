@@ -363,6 +363,15 @@ void handle_client(int client_fd)
                 0);
         }
     }
+    else if(cmd[0] == "REPLCONF")
+    {
+        std::string response = "+OK\r\n";
+
+        send(client_fd,
+            response.c_str(),
+            response.size(),
+            0);
+    }
   }
 
   close(client_fd);
