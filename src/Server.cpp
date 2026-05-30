@@ -20,48 +20,55 @@ std::string redis_dbfilename;
 
 void load_rdb()
 {
-    if(redis_dir.empty() || redis_dbfilename.empty()) return;
-    
+    if(redis_dir.empty() || redis_dbfilename.empty())
+        return;
+
     std::string path =
         redis_dir + "/" + redis_dbfilename;
 
     std::ifstream file(path, std::ios::binary);
 
-    if (!file.is_open())
+    if(!file.is_open())
         return;
 
     std::vector<unsigned char> data(
         (std::istreambuf_iterator<char>(file)),
         std::istreambuf_iterator<char>());
 
-    for (size_t i = 0; i < data.size(); i++)
+    for(size_t i = 0; i < data.size(); i++)
     {
-        if (data[i] == 0xFB)
+        if(data[i] == 0xFB)
         {
             i += 3; // skip hash table size bytes
 
-            if (i >= data.size())
-                return;
+            while(i < data.size())
+            {
+                if(data[i] == 0xFF)
+                    return; // end of RDB
 
-            if (data[i] != 0x00)
-                return;
+                if(data[i] != 0x00)
+                {
+                    i++;
+                    continue;
+                }
 
-            int key_len = data[i + 1];
+                int key_len = data[i + 1];
 
-            std::string key(
-                data.begin() + i + 2,
-                data.begin() + i + 2 + key_len);
+                std::string key(
+                    data.begin() + i + 2,
+                    data.begin() + i + 2 + key_len);
 
-            int value_len =
-                data[i + 2 + key_len];
+                int value_len =
+                    data[i + 2 + key_len];
 
-            std::string value(
-                data.begin() + i + 3 + key_len,
-                data.begin() + i + 3 + key_len + value_len);
+                std::string value(
+                    data.begin() + i + 3 + key_len,
+                    data.begin() + i + 3 + key_len + value_len);
 
-            kv_store[key] = value;
+                kv_store[key] = value;
 
-            return;
+                i += 3 + key_len + value_len - 1;
+            }
         }
     }
 }
