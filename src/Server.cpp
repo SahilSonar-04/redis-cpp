@@ -478,6 +478,30 @@ void connect_to_master()
             if (!complete) break;
 
             incoming.erase(0, pos);
+
+            if (parts.size() >= 3)
+            {
+                std::string cmd = parts[0];
+                std::string subcmd = parts[1];
+
+                for (auto &c : cmd) c = toupper(c);
+                for (auto &c : subcmd) c = toupper(c);
+
+                if (cmd == "REPLCONF" &&
+                    subcmd == "GETACK" &&
+                    parts[2] == "*")
+                {
+                    std::string ack =
+                        "*3\r\n"
+                        "$8\r\nREPLCONF\r\n"
+                        "$3\r\nACK\r\n"
+                        "$1\r\n0\r\n";
+
+                    send(master_fd, ack.c_str(), ack.size(), 0);
+                    continue;
+                }
+            }
+
             apply_replica_command(parts);
         }
 
