@@ -417,6 +417,29 @@ void handle_client(int client_fd)
         std::string response = resp_integer(acknowledged);
         send_resp(client_fd, response);
     }
+    else if(cmd[0] == "TYPE")
+    {
+        std::string key = cmd[1];
+
+        auto exp_it = expiry_store.find(key);
+        if(exp_it != expiry_store.end())
+        {
+            if(current_time_ms() >= exp_it->second)
+            {
+                kv_store.erase(key);
+                expiry_store.erase(key);
+            }
+        }
+
+        if(kv_store.find(key) != kv_store.end())
+        {
+            send_resp(client_fd, resp_simple_string("string"));
+        }
+        else
+        {
+            send_resp(client_fd, resp_simple_string("none"));
+        }
+    }
   }
 
   close(client_fd);
