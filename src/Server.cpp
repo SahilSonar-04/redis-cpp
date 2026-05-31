@@ -13,6 +13,7 @@
 #include <chrono>
 #include <fstream>
 
+//GLOBALS
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
@@ -43,6 +44,46 @@ long long master_repl_offset = 0;
 bool is_replica = false;
 int master_port = 6379;
 int server_port = 6379;
+
+//HELPERS
+std::string resp_simple_string(const std::string& s)
+{
+    return "+" + s + "\r\n";
+}
+
+std::string resp_bulk_string(const std::string& s)
+{
+    return "$" + std::to_string(s.size()) +
+           "\r\n" + s + "\r\n";
+}
+
+std::string resp_null_bulk_string()
+{
+    return "$-1\r\n";
+}
+
+std::string resp_integer(long long value)
+{
+    return ":" + std::to_string(value) + "\r\n";
+}
+
+std::string resp_array(const std::vector<std::string>& items)
+{
+    std::string result =
+        "*" + std::to_string(items.size()) + "\r\n";
+
+    for(const auto& item : items)
+    {
+        result += resp_bulk_string(item);
+    }
+
+    return result;
+}
+void send_resp(int fd, const std::string& resp)
+{
+    send(fd, resp.c_str(), resp.size(), 0);
+}
+
 
 void load_rdb()
 {
@@ -189,15 +230,14 @@ void handle_client(int client_fd)
 
     if (cmd[0] == "PING")
     {
-      std::string response = "+PONG\r\n";
-      send(client_fd, response.c_str(), response.size(), 0);
+      std::string response = resp_simple_string("PONG");
+      send_resp(client_fd, response);
     }
     else if (cmd[0] == "ECHO")
     {
       std::string argument = cmd[1];
-      std::string response =
-          "$" + std::to_string(argument.size()) + "\r\n" + argument + "\r\n";
-      send(client_fd, response.c_str(), response.size(), 0);
+      std::string response = resp_bulk_string(argument);
+      send_resp(client_fd, response);
     }
     else if (cmd[0] == "SET")
     {
@@ -207,7 +247,7 @@ void handle_client(int client_fd)
       kv_store[key] = value;
       for(int replica_fd : replica_fds)
       {
-          send(replica_fd, request.c_str(), request.size(), 0);
+          send_resp(replica_fd, request);
       }
       master_repl_offset += request.size();
 
@@ -220,8 +260,8 @@ void handle_client(int client_fd)
           expiry_store[key] = current_time_ms() + ttl;
         }
       }
-      std::string response = "+OK\r\n";
-      send(client_fd, response.c_str(), response.size(), 0);
+      std::string response = resp_simple_string("OK");
+      send_resp(client_fd, response);
     }
     else if (cmd[0] == "GET")
     {
@@ -240,15 +280,14 @@ void handle_client(int client_fd)
 
       if (it == kv_store.end())
       {
-        std::string response = "$-1\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
+        std::string response = resp_null_bulk_string();
+        send_resp(client_fd, response);
       }
       else
       {
         std::string value = it->second;
-        std::string response =
-            "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
+        std::string response = resp_bulk_string(value);
+        send_resp(client_fd, response);
       }
     }
     else if (cmd[0] == "CONFIG")
@@ -262,23 +301,27 @@ void handle_client(int client_fd)
         else if (parameter == "dbfilename") value = redis_dbfilename;
 
         std::string response =
-            std::string("*2\r\n") +
-            "$" + std::to_string(parameter.size()) + "\r\n" + parameter + "\r\n" +
-            "$" + std::to_string(value.size()) + "\r\n" + value + "\r\n";
+            resp_array({
+                parameter,
+                value
+            });
 
-        send(client_fd, response.c_str(), response.size(), 0);
+        send_resp(client_fd, response);
       }
     }
     else if(cmd[0] == "KEYS")
     {
         if(cmd.size() >= 2 && cmd[1] == "*")
         {
-            std::string response = "*" + std::to_string(kv_store.size()) + "\r\n";
+            std::vector<std::string> keys;
+
             for(auto& pair : kv_store)
             {
-                response += "$" + std::to_string(pair.first.size()) + "\r\n" + pair.first + "\r\n";
+                keys.push_back(pair.first);
             }
-            send(client_fd, response.c_str(), response.size(), 0);
+
+            std::string response = resp_array(keys);
+            send_resp(client_fd, response);
         }
     }
     else if(cmd[0] == "INFO")
@@ -298,9 +341,8 @@ void handle_client(int client_fd)
                   "master_repl_offset:" + std::to_string(master_repl_offset);
             }
 
-            std::string response =
-                "$" + std::to_string(info.size()) + "\r\n" + info + "\r\n";
-            send(client_fd, response.c_str(), response.size(), 0);
+            std::string response = resp_bulk_string(info);
+            send_resp(client_fd, response);
         }
     }
     else if(cmd[0] == "REPLCONF")
@@ -312,19 +354,19 @@ void handle_client(int client_fd)
             
             continue;
         }
-        std::string response = "+OK\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
+        std::string response = resp_simple_string("OK");
+        send_resp(client_fd, response);
     }
     else if(cmd[0] == "PSYNC")
     {
         replica_fds.push_back(client_fd);
 
         std::string response = "+FULLRESYNC " + master_replid + " 0\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
+        send_resp(client_fd, response);
 
         std::string header = "$" + std::to_string(empty_rdb.size()) + "\r\n";
-        send(client_fd, header.c_str(), header.size(), 0);
-        send(client_fd, empty_rdb.data(), empty_rdb.size(), 0);
+        send_resp(client_fd, header);
+        send_resp(client_fd, empty_rdb);
     }
     else if(cmd[0] == "WAIT")
     {
@@ -333,27 +375,20 @@ void handle_client(int client_fd)
 
         if(master_repl_offset == 0)
         {
-            std::string response =
-                ":" + std::to_string(replica_fds.size()) + "\r\n";
-
-            send(client_fd,
-                response.c_str(),
-                response.size(),
-                0);
+            std::string response = resp_integer(replica_fds.size());
+            send_resp(client_fd, response);
             continue;
         }
         std::string getack =
-            "*3\r\n"
-            "$8\r\nREPLCONF\r\n"
-            "$6\r\nGETACK\r\n"
-            "$1\r\n*\r\n";
+            resp_array({
+                "REPLCONF",
+                "GETACK",
+                "*"
+            });
 
         for(int replica_fd : replica_fds)
         {
-            send(replica_fd,
-                getack.c_str(),
-                getack.size(),
-                0);
+            send_resp(replica_fd, getack);
         }
 
         int acknowledged = 0;
@@ -379,13 +414,8 @@ void handle_client(int client_fd)
                 std::chrono::milliseconds(10));
         }
 
-        std::string response =
-            ":" + std::to_string(acknowledged) + "\r\n";
-
-        send(client_fd,
-            response.c_str(),
-            response.size(),
-            0);
+        std::string response = resp_integer(acknowledged);
+        send_resp(client_fd, response);
     }
   }
 
@@ -456,27 +486,38 @@ void connect_to_master()
 
     // PING
     std::string ping = "*1\r\n$4\r\nPING\r\n";
-    send(master_fd, ping.c_str(), ping.size(), 0);
+    send_resp(master_fd, ping);
     recv(master_fd, buffer, sizeof(buffer), 0);
 
     // REPLCONF listening-port <PORT>
     std::string port_str = std::to_string(server_port);
     std::string replconf_port =
-        "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n"
-        "$" + std::to_string(port_str.size()) + "\r\n" + port_str + "\r\n";
-    send(master_fd, replconf_port.c_str(), replconf_port.size(), 0);
+        resp_array({
+            "REPLCONF",
+            "listening-port",
+            port_str
+        });
+    send_resp(master_fd, replconf_port);
     recv(master_fd, buffer, sizeof(buffer), 0);
 
     // REPLCONF capa psync2
     std::string replconf_capa =
-        "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
-    send(master_fd, replconf_capa.c_str(), replconf_capa.size(), 0);
+        resp_array({
+            "REPLCONF",
+            "capa",
+            "psync2"
+        });
+    send_resp(master_fd, replconf_capa);
     recv(master_fd, buffer, sizeof(buffer), 0);
 
     // PSYNC ? -1
     std::string psync =
-        "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
-    send(master_fd, psync.c_str(), psync.size(), 0);
+        resp_array({
+            "PSYNC",
+            "?",
+            "-1"
+        });
+    send_resp(master_fd, psync);
 
     // Receive FULLRESYNC + RDB (may all arrive in one or more TCP segments)
     // We read until we've consumed the RDB, then fall through to propagation loop.
@@ -566,13 +607,13 @@ void connect_to_master()
                         std::to_string(replica_offset);
 
                     std::string ack =
-                        "*3\r\n"
-                        "$8\r\nREPLCONF\r\n"
-                        "$3\r\nACK\r\n"
-                        "$" + std::to_string(offset_str.size()) +
-                        "\r\n" + offset_str + "\r\n";
+                        resp_array({
+                            "REPLCONF",
+                            "ACK",
+                            offset_str
+                        });
 
-                    send(master_fd, ack.c_str(), ack.size(), 0);
+                    send_resp(master_fd, ack);
                     replica_offset += pos;
                     continue;
                 }
