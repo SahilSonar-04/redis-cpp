@@ -37,6 +37,7 @@ const std::string empty_rdb =
 
 std::vector<int> replica_fds;
 
+long long replica_offset = 0;
 long long master_repl_offset = 0;
 bool is_replica = false;
 int master_port = 6379;
@@ -491,18 +492,24 @@ void connect_to_master()
                     subcmd == "GETACK" &&
                     parts[2] == "*")
                 {
+                    std::string offset_str =
+                        std::to_string(replica_offset);
+
                     std::string ack =
                         "*3\r\n"
                         "$8\r\nREPLCONF\r\n"
                         "$3\r\nACK\r\n"
-                        "$1\r\n0\r\n";
+                        "$" + std::to_string(offset_str.size()) +
+                        "\r\n" + offset_str + "\r\n";
 
                     send(master_fd, ack.c_str(), ack.size(), 0);
+                    replica_offset += pos;
                     continue;
                 }
             }
 
             apply_replica_command(parts);
+            replica_offset += pos;
         }
 
         // Read more data from master
