@@ -317,6 +317,11 @@ void handle_client(int client_fd)
         send(client_fd, header.c_str(), header.size(), 0);
         send(client_fd, empty_rdb.data(), empty_rdb.size(), 0);
     }
+    else if(cmd[0] == "WAIT")
+    {
+        std::string response = ":0\r\n";
+        send(client_fd, response.c_str(), response.size(), 0);
+    }
   }
 
   close(client_fd);
