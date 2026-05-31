@@ -15,6 +15,7 @@
 
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
+std::unordered_map<int, long long> replica_offsets;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -208,6 +209,7 @@ void handle_client(int client_fd)
       {
           send(replica_fd, request.c_str(), request.size(), 0);
       }
+      master_repl_offset += request.size();
 
       if (cmd.size() >= 5)
       {
@@ -305,6 +307,13 @@ void handle_client(int client_fd)
     {
         std::string response = "+OK\r\n";
         send(client_fd, response.c_str(), response.size(), 0);
+        if(cmd.size() >= 3 && cmd[1] == "ACK")
+        {
+            replica_offsets[client_fd] =
+                std::stoll(cmd[2]);
+
+            continue;
+        }
     }
     else if(cmd[0] == "PSYNC")
     {
@@ -319,8 +328,36 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "WAIT")
     {
+        int needed = std::stoi(cmd[1]);
+        int timeout_ms = std::stoi(cmd[2]);
+
+        // send GETACK to replicas
+
+        int acknowledged = 0;
+
+        auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+
+        while(std::chrono::steady_clock::now() < deadline)
+        {
+            acknowledged = 0;
+
+            for(auto &[fd, offset] : replica_offsets)
+            {
+                if(offset >= master_repl_offset)
+                    acknowledged++;
+            }
+
+            if(acknowledged >= needed)
+                break;
+
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(10));
+        }
+
         std::string response =
-            ":" + std::to_string(replica_fds.size()) + "\r\n";
+            ":" + std::to_string(acknowledged) + "\r\n";
 
         send(client_fd,
             response.c_str(),
