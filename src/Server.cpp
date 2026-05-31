@@ -305,15 +305,15 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "REPLCONF")
     {
-        std::string response = "+OK\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
         if(cmd.size() >= 3 && cmd[1] == "ACK")
         {
             replica_offsets[client_fd] =
-                std::stoll(cmd[2]);
-
+            std::stoll(cmd[2]);
+            
             continue;
         }
+        std::string response = "+OK\r\n";
+        send(client_fd, response.c_str(), response.size(), 0);
     }
     else if(cmd[0] == "PSYNC")
     {
@@ -331,7 +331,30 @@ void handle_client(int client_fd)
         int needed = std::stoi(cmd[1]);
         int timeout_ms = std::stoi(cmd[2]);
 
-        // send GETACK to replicas
+        if(master_repl_offset == 0)
+        {
+            std::string response =
+                ":" + std::to_string(replica_fds.size()) + "\r\n";
+
+            send(client_fd,
+                response.c_str(),
+                response.size(),
+                0);
+            continue;
+        }
+        std::string getack =
+            "*3\r\n"
+            "$8\r\nREPLCONF\r\n"
+            "$6\r\nGETACK\r\n"
+            "$1\r\n*\r\n";
+
+        for(int replica_fd : replica_fds)
+        {
+            send(replica_fd,
+                getack.c_str(),
+                getack.size(),
+                0);
+        }
 
         int acknowledged = 0;
 
