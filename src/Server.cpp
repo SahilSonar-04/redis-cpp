@@ -319,8 +319,13 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "WAIT")
     {
-        std::string response = ":0\r\n";
-        send(client_fd, response.c_str(), response.size(), 0);
+        std::string response =
+            ":" + std::to_string(replica_fds.size()) + "\r\n";
+
+        send(client_fd,
+            response.c_str(),
+            response.size(),
+            0);
     }
   }
 
