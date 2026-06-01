@@ -17,7 +17,7 @@
 struct StreamEntry
 {
     std::string id;
-    std::unordered_map<std::string, std::string> fields;
+    std::vector<std::pair<std::string,std::string>> fields;
 };
 
 std::unordered_map<std::string, std::string> kv_store;
@@ -229,6 +229,36 @@ std::vector<std::string> parse_resp(const std::string &request)
   }
 
   return parts;
+}
+
+int compare_ids(const std::string& a, const std::string& b)
+{
+    auto [a_ms, a_seq] = parse_stream_id(a);
+    auto [b_ms, b_seq] = parse_stream_id(b);
+
+    if(a_ms < b_ms) return -1;
+    if(a_ms > b_ms) return 1;
+
+    if(a_seq < b_seq) return -1;
+    if(a_seq > b_seq) return 1;
+
+    return 0;
+}
+
+std::string normalize_start_id(const std::string& id)
+{
+    if(id.find('-') == std::string::npos)
+        return id + "-0";
+
+    return id;
+}
+
+std::string normalize_end_id(const std::string& id)
+{
+    if(id.find('-') == std::string::npos)
+        return id + "-999999999999";
+
+    return id;
 }
 
 void handle_client(int client_fd)
@@ -548,7 +578,11 @@ void handle_client(int client_fd)
 
         for(size_t i = 3; i + 1 < cmd.size(); i += 2)
         {
-            entry.fields[cmd[i]] = cmd[i + 1];
+            entry.fields.push_back(
+            {
+                cmd[i],
+                cmd[i + 1]
+            });
         }
 
         stream.push_back(entry);
@@ -582,6 +616,68 @@ void handle_client(int client_fd)
         {
             send_resp(client_fd, resp_simple_string("none"));
         }
+    }
+    else if(cmd[0] == "XRANGE")
+    {
+        std::string key = cmd[1];
+        std::string start = normalize_start_id(cmd[2]);
+        std::string end = normalize_end_id(cmd[3]);
+
+        auto it = stream_store.find(key);
+
+        if(it == stream_store.end())
+        {
+            send_resp(client_fd, "*0\r\n");
+            continue;
+        }
+
+        std::string response;
+        int count = 0;
+
+        for(const auto& entry : it->second)
+        {
+            if(compare_ids(entry.id, start) >= 0 &&
+            compare_ids(entry.id, end) <= 0)
+            {
+                count++;
+            }
+        }
+
+        response =
+            "*" + std::to_string(count) + "\r\n";
+
+        for(const auto& entry : it->second)
+        {
+            if(compare_ids(entry.id, start) < 0 ||
+            compare_ids(entry.id, end) > 0)
+            {
+                continue;
+            }
+
+            response += "*2\r\n";
+
+            response +=
+                resp_bulk_string(entry.id);
+
+            response +=
+                "*" +
+                std::to_string(
+                    entry.fields.size() * 2
+                ) +
+                "\r\n";
+
+            for(const auto& field :
+                entry.fields)
+            {
+                response +=
+                    resp_bulk_string(field.first);
+
+                response +=
+                    resp_bulk_string(field.second);
+            }
+        }
+
+        send_resp(client_fd, response);
     }
   }
 
