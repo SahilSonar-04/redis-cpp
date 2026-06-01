@@ -89,11 +89,24 @@ std::string resp_array(const std::vector<std::string>& items)
 
     return result;
 }
+
 void send_resp(int fd, const std::string& resp)
 {
     send(fd, resp.c_str(), resp.size(), 0);
 }
 
+std::string resp_error(const std::string& msg)
+{
+    return "-" + msg + "\r\n";
+}
+
+std::pair<long long, long long> parse_stream_id(const std::string& id)
+{
+    size_t dash = id.find('-');
+    long long ms = std::stoll(id.substr(0, dash));
+    long long seq = std::stoll(id.substr(dash + 1));
+    return {ms, seq};
+}
 
 void load_rdb()
 {
@@ -431,7 +444,46 @@ void handle_client(int client_fd)
     {
         std::string key = cmd[1];
         std::string id  = cmd[2];
+        auto [new_ms, new_seq] = parse_stream_id(id);
+        // 0-0 is always invalid
+        if(new_ms == 0 && new_seq == 0)
+        {
+            send_resp(
+                client_fd,
+                resp_error(
+                    "ERR The ID specified in XADD must be greater than 0-0"
+                )
+            );
+            continue;
+        }
 
+        auto& stream = stream_store[key];
+        // Validate against last entry if stream isn't empty
+        if(!stream.empty())
+        {
+            auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
+            bool valid = false;
+            if(new_ms > last_ms)
+            {
+                valid = true;
+            }
+            else if(new_ms == last_ms && new_seq > last_seq)
+            {
+                valid = true;
+            }
+            if(!valid)
+            {
+                send_resp(
+                    client_fd,
+                    resp_error(
+                        "ERR The ID specified in XADD is equal or smaller than the target stream top item"
+                    )
+                );
+                continue;
+            }
+        }
+
+        // Create entry only after validation succeeds
         StreamEntry entry;
         entry.id = id;
 
@@ -440,7 +492,7 @@ void handle_client(int client_fd)
             entry.fields[cmd[i]] = cmd[i + 1];
         }
 
-        stream_store[key].push_back(entry);
+        stream.push_back(entry);
 
         send_resp(client_fd, resp_bulk_string(id)
         );
