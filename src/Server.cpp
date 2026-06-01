@@ -444,6 +444,44 @@ void handle_client(int client_fd)
     {
         std::string key = cmd[1];
         std::string id  = cmd[2];
+
+        if(id.find("-*") != std::string::npos)
+        {
+            size_t dash = id.find('-');
+            long long ms = std::stoll(id.substr(0, dash));
+            long long seq;
+
+            auto& stream = stream_store[key];
+
+            bool found_same_ms = false;
+            long long last_seq_for_ms = -1;
+
+            for(const auto& entry : stream)
+            {
+                auto [entry_ms, entry_seq] = parse_stream_id(entry.id);
+
+                if(entry_ms == ms)
+                {
+                    found_same_ms = true;
+                    last_seq_for_ms = entry_seq;
+                }
+            }
+
+            if(found_same_ms)
+            {
+                seq = last_seq_for_ms + 1;
+            }
+            else
+            {
+                seq = (ms == 0) ? 1 : 0;
+            }
+
+            id =
+                std::to_string(ms)
+                + "-"
+                + std::to_string(seq);
+        }
+        
         auto [new_ms, new_seq] = parse_stream_id(id);
         // 0-0 is always invalid
         if(new_ms == 0 && new_seq == 0)
