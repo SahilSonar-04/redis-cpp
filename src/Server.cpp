@@ -14,9 +14,19 @@
 #include <fstream>
 
 //GLOBALS
+struct StreamEntry
+{
+    std::string id;
+    std::unordered_map<std::string, std::string> fields;
+};
+
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
+std::unordered_map<
+    std::string,
+    std::vector<StreamEntry>
+> stream_store;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -417,6 +427,24 @@ void handle_client(int client_fd)
         std::string response = resp_integer(acknowledged);
         send_resp(client_fd, response);
     }
+    else if(cmd[0] == "XADD")
+    {
+        std::string key = cmd[1];
+        std::string id  = cmd[2];
+
+        StreamEntry entry;
+        entry.id = id;
+
+        for(size_t i = 3; i + 1 < cmd.size(); i += 2)
+        {
+            entry.fields[cmd[i]] = cmd[i + 1];
+        }
+
+        stream_store[key].push_back(entry);
+
+        send_resp(client_fd, resp_bulk_string(id)
+        );
+    }
     else if(cmd[0] == "TYPE")
     {
         std::string key = cmd[1];
@@ -434,6 +462,10 @@ void handle_client(int client_fd)
         if(kv_store.find(key) != kv_store.end())
         {
             send_resp(client_fd, resp_simple_string("string"));
+        }
+        else if(stream_store.find(key) != stream_store.end())
+        {
+            send_resp(client_fd, resp_simple_string("stream"));
         }
         else
         {
