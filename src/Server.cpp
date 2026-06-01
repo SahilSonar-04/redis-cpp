@@ -444,7 +444,28 @@ void handle_client(int client_fd)
     {
         std::string key = cmd[1];
         std::string id  = cmd[2];
+        
+        if(id == "*")
+        {
+            long long ms = current_time_ms();
+            long long seq = 0;
 
+            auto& stream = stream_store[key];
+
+            if(!stream.empty())
+            {
+                auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
+                if(last_ms == ms)
+                {
+                    seq = last_seq + 1;
+                }
+            }
+
+            id =
+                std::to_string(ms)
+                + "-"
+                + std::to_string(seq);
+        }
         if(id.find("-*") != std::string::npos)
         {
             size_t dash = id.find('-');
@@ -481,7 +502,7 @@ void handle_client(int client_fd)
                 + "-"
                 + std::to_string(seq);
         }
-        
+
         auto [new_ms, new_seq] = parse_stream_id(id);
         // 0-0 is always invalid
         if(new_ms == 0 && new_seq == 0)
