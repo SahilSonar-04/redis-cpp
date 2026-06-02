@@ -687,61 +687,70 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "XREAD")
     {
-        std::string key = cmd[2];
-        std::string start_id = cmd[3];
-
-        auto it = stream_store.find(key);
-
-        if(it == stream_store.end())
-        {
-            send_resp(client_fd, "*0\r\n");
-            continue;
-        }
-
-        std::vector<StreamEntry> matches;
-
-        for(const auto& entry : it->second)
-        {
-            // XREAD is EXCLUSIVE
-            if(compare_ids(entry.id, start_id) > 0)
-            {
-                matches.push_back(entry);
-            }
-        }
-
-        if(matches.empty())
-        {
-            send_resp(client_fd, "*0\r\n");
-            continue;
-        }
+        int stream_count = (cmd.size() - 2) / 2;
 
         std::string response;
+        std::vector<std::string> stream_responses;
 
-        // outer array: one stream
-        response += "*1\r\n";
-
-        // stream = [key, entries]
-        response += "*2\r\n";
-
-        response += resp_bulk_string(key);
-
-        response += "*" + std::to_string(matches.size()) + "\r\n";
-
-        for(const auto& entry : matches)
+        for(int i = 0; i < stream_count; i++)
         {
-            response += "*2\r\n";
+            std::string key = cmd[2 + i];
+            std::string start_id = cmd[2 + stream_count + i];
 
-            response += resp_bulk_string(entry.id);
+            auto it = stream_store.find(key);
 
-            response += "*" +
-                std::to_string(entry.fields.size() * 2) +
-                "\r\n";
+            if(it == stream_store.end())
+                continue;
 
-            for(const auto& field : entry.fields)
+            std::vector<StreamEntry> matches;
+
+            for(const auto& entry : it->second)
             {
-                response += resp_bulk_string(field.first);
-                response += resp_bulk_string(field.second);
+                if(compare_ids(entry.id, start_id) > 0)
+                {
+                    matches.push_back(entry);
+                }
             }
+
+            if(matches.empty())
+                continue;
+
+            std::string stream_resp;
+
+            stream_resp += "*2\r\n";
+            stream_resp += resp_bulk_string(key);
+
+            stream_resp +=
+                "*" + std::to_string(matches.size()) + "\r\n";
+
+            for(const auto& entry : matches)
+            {
+                stream_resp += "*2\r\n";
+                stream_resp += resp_bulk_string(entry.id);
+
+                stream_resp +=
+                    "*" +
+                    std::to_string(entry.fields.size() * 2) +
+                    "\r\n";
+
+                for(const auto& field : entry.fields)
+                {
+                    stream_resp += resp_bulk_string(field.first);
+                    stream_resp += resp_bulk_string(field.second);
+                }
+            }
+
+            stream_responses.push_back(stream_resp);
+        }
+
+        response =
+            "*" +
+            std::to_string(stream_responses.size()) +
+            "\r\n";
+
+        for(const auto& s : stream_responses)
+        {
+            response += s;
         }
 
         send_resp(client_fd, response);
