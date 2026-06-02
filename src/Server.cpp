@@ -247,6 +247,9 @@ int compare_ids(const std::string& a, const std::string& b)
 
 std::string normalize_start_id(const std::string& id)
 {
+    if(id == "-")
+        return "0-0";
+
     if(id.find('-') == std::string::npos)
         return id + "-0";
 
