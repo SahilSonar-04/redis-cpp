@@ -258,6 +258,9 @@ std::string normalize_start_id(const std::string& id)
 
 std::string normalize_end_id(const std::string& id)
 {
+    if(id == "+")
+        return "999999999999-999999999999";
+        
     if(id.find('-') == std::string::npos)
         return id + "-999999999999";
 
