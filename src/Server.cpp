@@ -738,6 +738,12 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "XREAD")
     {
+        auto upper = [](std::string s)
+        {
+            for(char& c : s)
+                c = std::toupper(static_cast<unsigned char>(c));
+            return s;
+        };
         bool blocking = false;
         int timeout_ms = 0;
         int streams_index = 1;
