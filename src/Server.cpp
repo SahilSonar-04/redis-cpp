@@ -267,6 +267,57 @@ std::string normalize_end_id(const std::string& id)
     return id;
 }
 
+std::string build_xread_response(
+    const std::string& key,
+    const std::string& start_id)
+{
+    auto it = stream_store.find(key);
+
+    if(it == stream_store.end())
+        return "";
+
+    std::vector<StreamEntry> matches;
+
+    for(const auto& entry : it->second)
+    {
+        if(compare_ids(entry.id, start_id) > 0)
+            matches.push_back(entry);
+    }
+
+    if(matches.empty())
+        return "";
+
+    std::string response;
+
+    response += "*1\r\n";
+    response += "*2\r\n";
+    response += resp_bulk_string(key);
+
+    response +=
+        "*" +
+        std::to_string(matches.size()) +
+        "\r\n";
+
+    for(const auto& entry : matches)
+    {
+        response += "*2\r\n";
+        response += resp_bulk_string(entry.id);
+
+        response +=
+            "*" +
+            std::to_string(entry.fields.size()*2) +
+            "\r\n";
+
+        for(const auto& field : entry.fields)
+        {
+            response += resp_bulk_string(field.first);
+            response += resp_bulk_string(field.second);
+        }
+    }
+
+    return response;
+}
+
 void handle_client(int client_fd)
 {
   while (true)
@@ -687,73 +738,55 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "XREAD")
     {
-        int stream_count = (cmd.size() - 2) / 2;
+        bool blocking = false;
+        int timeout_ms = 0;
+        int streams_index = 1;
 
-        std::string response;
-        std::vector<std::string> stream_responses;
-
-        for(int i = 0; i < stream_count; i++)
+        if(cmd.size() >= 5 && cmd[1] == "BLOCK")
         {
-            std::string key = cmd[2 + i];
-            std::string start_id = cmd[2 + stream_count + i];
-
-            auto it = stream_store.find(key);
-
-            if(it == stream_store.end())
-                continue;
-
-            std::vector<StreamEntry> matches;
-
-            for(const auto& entry : it->second)
-            {
-                if(compare_ids(entry.id, start_id) > 0)
-                {
-                    matches.push_back(entry);
-                }
-            }
-
-            if(matches.empty())
-                continue;
-
-            std::string stream_resp;
-
-            stream_resp += "*2\r\n";
-            stream_resp += resp_bulk_string(key);
-
-            stream_resp +=
-                "*" + std::to_string(matches.size()) + "\r\n";
-
-            for(const auto& entry : matches)
-            {
-                stream_resp += "*2\r\n";
-                stream_resp += resp_bulk_string(entry.id);
-
-                stream_resp +=
-                    "*" +
-                    std::to_string(entry.fields.size() * 2) +
-                    "\r\n";
-
-                for(const auto& field : entry.fields)
-                {
-                    stream_resp += resp_bulk_string(field.first);
-                    stream_resp += resp_bulk_string(field.second);
-                }
-            }
-
-            stream_responses.push_back(stream_resp);
+            blocking = true;
+            timeout_ms = std::stoi(cmd[2]);
+            streams_index = 4; 
         }
 
-        response =
-            "*" +
-            std::to_string(stream_responses.size()) +
-            "\r\n";
+        int stream_count = (cmd.size() - streams_index) / 2;
+        std::string key = cmd[streams_index];
+        std::string start_id = cmd[streams_index + stream_count];
 
-        for(const auto& s : stream_responses)
+        std::string response = build_xread_response(key, start_id);
+
+        if(!response.empty())
         {
-            response += s;
+            send_resp(client_fd, response);
+            continue;
         }
+        if(blocking)
+        {
+            auto deadline =
+                std::chrono::steady_clock::now() +
+                std::chrono::milliseconds(timeout_ms);
 
-        send_resp(client_fd, response);
+            while(std::chrono::steady_clock::now() < deadline)
+            {
+                response =
+                    build_xread_response(key, start_id);
+
+                if(!response.empty())
+                {
+                    send_resp(client_fd, response);
+                    goto done_xread;
+                }
+
+                std::this_thread::sleep_for(
+                    std::chrono::milliseconds(10));
+            }
+
+            send_resp(client_fd, "*-1\r\n");
+
+        done_xread:
+            continue;
+        }
+        send_resp(client_fd, "*0\r\n");
     }
   }
 
