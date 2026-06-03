@@ -875,12 +875,24 @@ void handle_client(int client_fd)
         }
         else
         {
-            long long value = std::stoll(it->second);
-            value++;
+            try
+            {
+                long long value = std::stoll(it->second);
+                value++;
 
-            it->second = std::to_string(value);
+                it->second = std::to_string(value);
 
-            send_resp(client_fd, resp_integer(value));
+                send_resp(client_fd, resp_integer(value));
+            }
+            catch(...)
+            {
+                send_resp(
+                    client_fd,
+                    resp_error(
+                        "ERR value is not an integer or out of range"
+                    )
+                );
+            }
         }
     }
   }
