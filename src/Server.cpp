@@ -738,21 +738,21 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "XREAD")
     {
-        auto upper = [](std::string s)
-        {
-            for(char& c : s)
-                c = std::toupper(static_cast<unsigned char>(c));
+        // Normalize to uppercase for comparison
+        auto toUpper = [](std::string s) {
+            for(char& c : s) c = std::toupper((unsigned char)c);
             return s;
         };
+
         bool blocking = false;
         int timeout_ms = 0;
         int streams_index = 1;
 
-        if(cmd.size() >= 5 && cmd[1] == "BLOCK")
+        if(cmd.size() >= 5 && toUpper(cmd[1]) == "BLOCK")
         {
             blocking = true;
             timeout_ms = std::stoi(cmd[2]);
-            streams_index = 4; 
+            streams_index = 4;   // index of the key name (after STREAMS)
         }
 
         int stream_count = (cmd.size() - streams_index) / 2;
@@ -766,32 +766,35 @@ void handle_client(int client_fd)
             send_resp(client_fd, response);
             continue;
         }
+
         if(blocking)
         {
             auto deadline =
                 std::chrono::steady_clock::now() +
                 std::chrono::milliseconds(timeout_ms);
 
+            bool sent = false;
             while(std::chrono::steady_clock::now() < deadline)
             {
-                response =
-                    build_xread_response(key, start_id);
+                response = build_xread_response(key, start_id);
 
                 if(!response.empty())
                 {
                     send_resp(client_fd, response);
-                    goto done_xread;
+                    sent = true;
+                    break;
                 }
 
                 std::this_thread::sleep_for(
                     std::chrono::milliseconds(10));
             }
 
-            send_resp(client_fd, "*-1\r\n");
+            if(!sent)
+                send_resp(client_fd, "*-1\r\n");
 
-        done_xread:
             continue;
         }
+
         send_resp(client_fd, "*0\r\n");
     }
   }
