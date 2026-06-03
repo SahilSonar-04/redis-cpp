@@ -28,6 +28,10 @@ std::unordered_map<
     std::vector<StreamEntry>
 > stream_store;
 std::unordered_map<int, bool> in_transaction;
+std::unordered_map<
+    int,
+    std::vector<std::vector<std::string>>
+> transaction_queue;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -268,9 +272,7 @@ std::string normalize_end_id(const std::string& id)
     return id;
 }
 
-std::string build_xread_response(
-    const std::string& key,
-    const std::string& start_id)
+std::string build_xread_response(const std::string& key, const std::string& start_id)
 {
     auto it = stream_store.find(key);
 
@@ -338,6 +340,15 @@ void handle_client(int client_fd)
 
     if (cmd.empty())
       continue;
+    
+    if(in_transaction[client_fd] &&
+        cmd[0] != "EXEC" &&
+        cmd[0] != "MULTI")
+    {
+        transaction_queue[client_fd].push_back(cmd);
+        send_resp(client_fd, resp_simple_string("QUEUED"));
+        continue;
+    }
 
     if (cmd[0] == "PING")
     {
