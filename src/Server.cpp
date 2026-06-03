@@ -436,639 +436,646 @@ std::string execute_command(const std::vector<std::string>& cmd, const std::stri
 
 void handle_client(int client_fd)
 {
-  while (true)
-  {
-    char buffer[1024] = {0};
-
-    ssize_t bytes_received =
-        recv(client_fd, buffer, sizeof(buffer), 0);
-
-    if (bytes_received <= 0)
-      break;
-
-    std::string request(buffer, bytes_received);
-
-    std::vector<std::string> cmd =
-        parse_resp(request);
-
-    if (cmd.empty())
-      continue;
-    
-    if(in_transaction[client_fd] &&
-        cmd[0] != "EXEC" &&
-        cmd[0] != "MULTI" &&
-        cmd[0] != "DISCARD")
+    while (true)
     {
-        transaction_queue[client_fd].push_back(cmd);
-        send_resp(client_fd, resp_simple_string("QUEUED"));
-        continue;
-    }
+        char buffer[1024] = {0};
+        ssize_t bytes_received = recv(client_fd, buffer, sizeof(buffer), 0);
+        if (bytes_received <= 0) break;
 
-    if (cmd[0] == "PING")
-    {
-      std::string response = resp_simple_string("PONG");
-      send_resp(client_fd, response);
-    }
-    else if (cmd[0] == "ECHO")
-    {
-      std::string argument = cmd[1];
-      std::string response = resp_bulk_string(argument);
-      send_resp(client_fd, response);
-    }
-    else if(cmd[0] == "SET")
-    {
-        send_resp(client_fd, execute_command(cmd, request));
-    }
-    else if (cmd[0] == "GET")
-    {
-      send_resp(client_fd, execute_command(cmd));
-    }
-    else if (cmd[0] == "CONFIG")
-    {
-      if (cmd.size() >= 3 && cmd[1] == "GET")
-      {
-        std::string parameter = cmd[2];
-        std::string value;
+        std::string request(buffer, bytes_received);
 
-        if (parameter == "dir") value = redis_dir;
-        else if (parameter == "dbfilename") value = redis_dbfilename;
-
-        std::string response =
-            resp_array({
-                parameter,
-                value
-            });
-
-        send_resp(client_fd, response);
-      }
-    }
-    else if(cmd[0] == "KEYS")
-    {
-        if(cmd.size() >= 2 && cmd[1] == "*")
-        {
-            std::vector<std::string> keys;
-
-            for(auto& pair : kv_store)
-            {
-                keys.push_back(pair.first);
-            }
-
-            std::string response = resp_array(keys);
-            send_resp(client_fd, response);
-        }
-    }
-    else if(cmd[0] == "INFO")
-    {
-        if(cmd.size() >= 2 && cmd[1] == "replication")
-        {
-            std::string info;
-            if(is_replica)
-            {
-                info = "role:slave";
-            }
-            else
-            {
-                info =
-                  "role:master\r\n"
-                  "master_replid:" + master_replid + "\r\n"
-                  "master_repl_offset:" + std::to_string(master_repl_offset);
-            }
-
-            std::string response = resp_bulk_string(info);
-            send_resp(client_fd, response);
-        }
-    }
-    else if(cmd[0] == "REPLCONF")
-    {
-        if(cmd.size() >= 3 && cmd[1] == "ACK")
-        {
-            replica_offsets[client_fd] =
-            std::stoll(cmd[2]);
-            
-            continue;
-        }
-        std::string response = resp_simple_string("OK");
-        send_resp(client_fd, response);
-    }
-    else if(cmd[0] == "PSYNC")
-    {
-        replica_fds.push_back(client_fd);
-
-        std::string response = "+FULLRESYNC " + master_replid + " 0\r\n";
-        send_resp(client_fd, response);
-
-        std::string header = "$" + std::to_string(empty_rdb.size()) + "\r\n";
-        send_resp(client_fd, header);
-        send_resp(client_fd, empty_rdb);
-    }
-    else if(cmd[0] == "WAIT")
-    {
-        int needed = std::stoi(cmd[1]);
-        int timeout_ms = std::stoi(cmd[2]);
-
-        if(master_repl_offset == 0)
-        {
-            std::string response = resp_integer(replica_fds.size());
-            send_resp(client_fd, response);
-            continue;
-        }
-        std::string getack =
-            resp_array({
-                "REPLCONF",
-                "GETACK",
-                "*"
-            });
-
-        for(int replica_fd : replica_fds)
-        {
-            send_resp(replica_fd, getack);
-        }
-
-        int acknowledged = 0;
-
-        auto deadline =
-            std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(timeout_ms);
-
-        while(std::chrono::steady_clock::now() < deadline)
-        {
-            acknowledged = 0;
-
-            for(auto &[fd, offset] : replica_offsets)
-            {
-                if(offset >= master_repl_offset)
-                    acknowledged++;
-            }
-
-            if(acknowledged >= needed)
-                break;
-
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(10));
-        }
-
-        std::string response = resp_integer(acknowledged);
-        send_resp(client_fd, response);
-    }
-    else if(cmd[0] == "XADD")
-    {
-        std::string key = cmd[1];
-        std::string id  = cmd[2];
+        std::vector<std::string> cmd = parse_resp(request);
+        if (cmd.empty()) continue;
         
-        if(id == "*")
+        if(in_transaction[client_fd] &&
+            cmd[0] != "EXEC" &&
+            cmd[0] != "MULTI" &&
+            cmd[0] != "DISCARD")
         {
-            long long ms = current_time_ms();
-            long long seq = 0;
-
-            auto& stream = stream_store[key];
-
-            if(!stream.empty())
-            {
-                auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
-                if(last_ms == ms)
-                {
-                    seq = last_seq + 1;
-                }
-            }
-
-            id =
-                std::to_string(ms)
-                + "-"
-                + std::to_string(seq);
-        }
-        if(id.find("-*") != std::string::npos)
-        {
-            size_t dash = id.find('-');
-            long long ms = std::stoll(id.substr(0, dash));
-            long long seq;
-
-            auto& stream = stream_store[key];
-
-            bool found_same_ms = false;
-            long long last_seq_for_ms = -1;
-
-            for(const auto& entry : stream)
-            {
-                auto [entry_ms, entry_seq] = parse_stream_id(entry.id);
-
-                if(entry_ms == ms)
-                {
-                    found_same_ms = true;
-                    last_seq_for_ms = entry_seq;
-                }
-            }
-
-            if(found_same_ms)
-            {
-                seq = last_seq_for_ms + 1;
-            }
-            else
-            {
-                seq = (ms == 0) ? 1 : 0;
-            }
-
-            id =
-                std::to_string(ms)
-                + "-"
-                + std::to_string(seq);
-        }
-
-        auto [new_ms, new_seq] = parse_stream_id(id);
-        // 0-0 is always invalid
-        if(new_ms == 0 && new_seq == 0)
-        {
-            send_resp(
-                client_fd,
-                resp_error(
-                    "ERR The ID specified in XADD must be greater than 0-0"
-                )
-            );
+            transaction_queue[client_fd].push_back(cmd);
+            send_resp(client_fd, resp_simple_string("QUEUED"));
             continue;
         }
 
-        auto& stream = stream_store[key];
-        // Validate against last entry if stream isn't empty
-        if(!stream.empty())
+        if (cmd[0] == "PING")
         {
-            auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
-            bool valid = false;
-            if(new_ms > last_ms)
-            {
-                valid = true;
-            }
-            else if(new_ms == last_ms && new_seq > last_seq)
-            {
-                valid = true;
-            }
-            if(!valid)
-            {
-                send_resp(
-                    client_fd,
-                    resp_error(
-                        "ERR The ID specified in XADD is equal or smaller than the target stream top item"
-                    )
-                );
-                continue;
-            }
-        }
-
-        // Create entry only after validation succeeds
-        StreamEntry entry;
-        entry.id = id;
-
-        for(size_t i = 3; i + 1 < cmd.size(); i += 2)
-        {
-            entry.fields.push_back(
-            {
-                cmd[i],
-                cmd[i + 1]
-            });
-        }
-
-        stream.push_back(entry);
-
-        send_resp(client_fd, resp_bulk_string(id)
-        );
-    }
-    else if(cmd[0] == "TYPE")
-    {
-        std::string key = cmd[1];
-
-        auto exp_it = expiry_store.find(key);
-        if(exp_it != expiry_store.end())
-        {
-            if(current_time_ms() >= exp_it->second)
-            {
-                kv_store.erase(key);
-                expiry_store.erase(key);
-            }
-        }
-
-        if(kv_store.find(key) != kv_store.end())
-        {
-            send_resp(client_fd, resp_simple_string("string"));
-        }
-        else if(stream_store.find(key) != stream_store.end())
-        {
-            send_resp(client_fd, resp_simple_string("stream"));
-        }
-        else
-        {
-            send_resp(client_fd, resp_simple_string("none"));
-        }
-    }
-    else if(cmd[0] == "XRANGE")
-    {
-        std::string key = cmd[1];
-        std::string start = normalize_start_id(cmd[2]);
-        std::string end = normalize_end_id(cmd[3]);
-
-        auto it = stream_store.find(key);
-
-        if(it == stream_store.end())
-        {
-            send_resp(client_fd, "*0\r\n");
-            continue;
-        }
-
-        std::string response;
-        int count = 0;
-
-        for(const auto& entry : it->second)
-        {
-            if(compare_ids(entry.id, start) >= 0 &&
-            compare_ids(entry.id, end) <= 0)
-            {
-                count++;
-            }
-        }
-
-        response =
-            "*" + std::to_string(count) + "\r\n";
-
-        for(const auto& entry : it->second)
-        {
-            if(compare_ids(entry.id, start) < 0 ||
-            compare_ids(entry.id, end) > 0)
-            {
-                continue;
-            }
-
-            response += "*2\r\n";
-
-            response +=
-                resp_bulk_string(entry.id);
-
-            response +=
-                "*" +
-                std::to_string(
-                    entry.fields.size() * 2
-                ) +
-                "\r\n";
-
-            for(const auto& field :
-                entry.fields)
-            {
-                response +=
-                    resp_bulk_string(field.first);
-
-                response +=
-                    resp_bulk_string(field.second);
-            }
-        }
-
+        std::string response = resp_simple_string("PONG");
         send_resp(client_fd, response);
-    }
-    else if(cmd[0] == "XREAD")
-    {
-        auto toUpper = [](std::string s) {
-            for(char& c : s) c = std::toupper((unsigned char)c);
-            return s;
-        };
-
-        bool blocking = false;
-        int timeout_ms = 0;
-        int streams_index = 1;
-
-        if(cmd.size() >= 2 && toUpper(cmd[1]) == "BLOCK")
-        {
-            blocking = true;
-            timeout_ms = std::stoi(cmd[2]);
-            streams_index = 4; // skip BLOCK <ms> STREAMS
         }
-        else
+        else if (cmd[0] == "ECHO")
         {
-            streams_index = 2; // skip STREAMS
+        std::string argument = cmd[1];
+        std::string response = resp_bulk_string(argument);
+        send_resp(client_fd, response);
         }
-
-        int stream_count = (cmd.size() - streams_index) / 2;
-
-        // Resolve all IDs upfront — '$' becomes the current last ID
-        // (must happen before any compare_ids call)
-        std::vector<std::string> resolved_ids;
-        for(int i = 0; i < stream_count; i++)
+        else if(cmd[0] == "SET")
         {
-            std::string key      = cmd[streams_index + i];
-            std::string start_id = cmd[streams_index + stream_count + i];
-
-            if(start_id == "$")
-            {
-                auto it = stream_store.find(key);
-                if(it != stream_store.end() && !it->second.empty())
-                    start_id = it->second.back().id;
-                else
-                    start_id = "0-0";
-            }
-            resolved_ids.push_back(start_id);
+            send_resp(client_fd, execute_command(cmd, request));
         }
+        else if (cmd[0] == "GET")
+        {
+        send_resp(client_fd, execute_command(cmd));
+        }
+        else if (cmd[0] == "CONFIG")
+        {
+        if (cmd.size() >= 3 && cmd[1] == "GET")
+        {
+            std::string parameter = cmd[2];
+            std::string value;
 
-        // Build response using resolved IDs
-        auto build_multi_xread = [&]() -> std::string {
-            std::vector<std::string> stream_responses;
-
-            for(int i = 0; i < stream_count; i++)
-            {
-                std::string key      = cmd[streams_index + i];
-                std::string start_id = resolved_ids[i];
-
-                auto it = stream_store.find(key);
-                if(it == stream_store.end()) continue;
-
-                std::vector<StreamEntry> matches;
-                for(const auto& entry : it->second)
-                {
-                    if(compare_ids(entry.id, start_id) > 0)
-                        matches.push_back(entry);
-                }
-                if(matches.empty()) continue;
-
-                std::string sr;
-                sr += "*2\r\n";
-                sr += resp_bulk_string(key);
-                sr += "*" + std::to_string(matches.size()) + "\r\n";
-
-                for(const auto& entry : matches)
-                {
-                    sr += "*2\r\n";
-                    sr += resp_bulk_string(entry.id);
-                    sr += "*" + std::to_string(entry.fields.size() * 2) + "\r\n";
-                    for(const auto& field : entry.fields)
-                    {
-                        sr += resp_bulk_string(field.first);
-                        sr += resp_bulk_string(field.second);
-                    }
-                }
-                stream_responses.push_back(sr);
-            }
-
-            if(stream_responses.empty()) return "";
+            if (parameter == "dir") value = redis_dir;
+            else if (parameter == "dbfilename") value = redis_dbfilename;
 
             std::string response =
-                "*" + std::to_string(stream_responses.size()) + "\r\n";
-            for(const auto& sr : stream_responses)
-                response += sr;
-            return response;
-        };
+                resp_array({
+                    parameter,
+                    value
+                });
 
-        std::string response = build_multi_xread();
-
-        if(!response.empty())
-        {
             send_resp(client_fd, response);
-            continue;
         }
-
-        if(blocking)
+        }
+        else if(cmd[0] == "KEYS")
         {
+            if(cmd.size() >= 2 && cmd[1] == "*")
+            {
+                std::vector<std::string> keys;
+
+                for(auto& pair : kv_store)
+                {
+                    keys.push_back(pair.first);
+                }
+
+                std::string response = resp_array(keys);
+                send_resp(client_fd, response);
+            }
+        }
+        else if(cmd[0] == "INFO")
+        {
+            if(cmd.size() >= 2 && cmd[1] == "replication")
+            {
+                std::string info;
+                if(is_replica)
+                {
+                    info = "role:slave";
+                }
+                else
+                {
+                    info =
+                    "role:master\r\n"
+                    "master_replid:" + master_replid + "\r\n"
+                    "master_repl_offset:" + std::to_string(master_repl_offset);
+                }
+
+                std::string response = resp_bulk_string(info);
+                send_resp(client_fd, response);
+            }
+        }
+        else if(cmd[0] == "REPLCONF")
+        {
+            if(cmd.size() >= 3 && cmd[1] == "ACK")
+            {
+                replica_offsets[client_fd] =
+                std::stoll(cmd[2]);
+                
+                continue;
+            }
+            std::string response = resp_simple_string("OK");
+            send_resp(client_fd, response);
+        }
+        else if(cmd[0] == "PSYNC")
+        {
+            replica_fds.push_back(client_fd);
+
+            std::string response = "+FULLRESYNC " + master_replid + " 0\r\n";
+            send_resp(client_fd, response);
+
+            std::string header = "$" + std::to_string(empty_rdb.size()) + "\r\n";
+            send_resp(client_fd, header);
+            send_resp(client_fd, empty_rdb);
+        }
+        else if(cmd[0] == "WAIT")
+        {
+            int needed = std::stoi(cmd[1]);
+            int timeout_ms = std::stoi(cmd[2]);
+
+            if(master_repl_offset == 0)
+            {
+                std::string response = resp_integer(replica_fds.size());
+                send_resp(client_fd, response);
+                continue;
+            }
+            std::string getack =
+                resp_array({
+                    "REPLCONF",
+                    "GETACK",
+                    "*"
+                });
+
+            for(int replica_fd : replica_fds)
+            {
+                send_resp(replica_fd, getack);
+            }
+
+            int acknowledged = 0;
+
             auto deadline =
                 std::chrono::steady_clock::now() +
                 std::chrono::milliseconds(timeout_ms);
 
-            bool sent = false;
-            while(timeout_ms == 0 || std::chrono::steady_clock::now() < deadline)
+            while(std::chrono::steady_clock::now() < deadline)
             {
-                response = build_multi_xread();
-                if(!response.empty())
+                acknowledged = 0;
+
+                for(auto &[fd, offset] : replica_offsets)
                 {
-                    send_resp(client_fd, response);
-                    sent = true;
-                    break;
+                    if(offset >= master_repl_offset)
+                        acknowledged++;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+                if(acknowledged >= needed)
+                    break;
+
+                std::this_thread::sleep_for(
+                    std::chrono::milliseconds(10));
             }
 
-            if(!sent)
-                send_resp(client_fd, "*-1\r\n");
-
-            continue;
+            std::string response = resp_integer(acknowledged);
+            send_resp(client_fd, response);
         }
-
-        send_resp(client_fd, "*0\r\n");
-    }
-    else if(cmd[0] == "INCR")
-    {
-        send_resp(client_fd, execute_command(cmd));
-    }
-    else if(cmd[0] == "MULTI")
-    {
-        in_transaction[client_fd] = true;
-        send_resp(client_fd, resp_simple_string("OK"));
-    }
-    else if(cmd[0] == "EXEC")
-    {
-        if(!in_transaction[client_fd])
+        else if(cmd[0] == "XADD")
         {
-            send_resp(
-                client_fd,
-                resp_error("ERR EXEC without MULTI")
+            std::string key = cmd[1];
+            std::string id  = cmd[2];
+            
+            if(id == "*")
+            {
+                long long ms = current_time_ms();
+                long long seq = 0;
+
+                auto& stream = stream_store[key];
+
+                if(!stream.empty())
+                {
+                    auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
+                    if(last_ms == ms)
+                    {
+                        seq = last_seq + 1;
+                    }
+                }
+
+                id =
+                    std::to_string(ms)
+                    + "-"
+                    + std::to_string(seq);
+            }
+            if(id.find("-*") != std::string::npos)
+            {
+                size_t dash = id.find('-');
+                long long ms = std::stoll(id.substr(0, dash));
+                long long seq;
+
+                auto& stream = stream_store[key];
+
+                bool found_same_ms = false;
+                long long last_seq_for_ms = -1;
+
+                for(const auto& entry : stream)
+                {
+                    auto [entry_ms, entry_seq] = parse_stream_id(entry.id);
+
+                    if(entry_ms == ms)
+                    {
+                        found_same_ms = true;
+                        last_seq_for_ms = entry_seq;
+                    }
+                }
+
+                if(found_same_ms)
+                {
+                    seq = last_seq_for_ms + 1;
+                }
+                else
+                {
+                    seq = (ms == 0) ? 1 : 0;
+                }
+
+                id =
+                    std::to_string(ms)
+                    + "-"
+                    + std::to_string(seq);
+            }
+
+            auto [new_ms, new_seq] = parse_stream_id(id);
+            // 0-0 is always invalid
+            if(new_ms == 0 && new_seq == 0)
+            {
+                send_resp(
+                    client_fd,
+                    resp_error(
+                        "ERR The ID specified in XADD must be greater than 0-0"
+                    )
+                );
+                continue;
+            }
+
+            auto& stream = stream_store[key];
+            // Validate against last entry if stream isn't empty
+            if(!stream.empty())
+            {
+                auto [last_ms, last_seq] = parse_stream_id(stream.back().id);
+                bool valid = false;
+                if(new_ms > last_ms)
+                {
+                    valid = true;
+                }
+                else if(new_ms == last_ms && new_seq > last_seq)
+                {
+                    valid = true;
+                }
+                if(!valid)
+                {
+                    send_resp(
+                        client_fd,
+                        resp_error(
+                            "ERR The ID specified in XADD is equal or smaller than the target stream top item"
+                        )
+                    );
+                    continue;
+                }
+            }
+
+            // Create entry only after validation succeeds
+            StreamEntry entry;
+            entry.id = id;
+
+            for(size_t i = 3; i + 1 < cmd.size(); i += 2)
+            {
+                entry.fields.push_back(
+                {
+                    cmd[i],
+                    cmd[i + 1]
+                });
+            }
+
+            stream.push_back(entry);
+
+            send_resp(client_fd, resp_bulk_string(id)
             );
-            continue;
         }
-
-        auto& queue = transaction_queue[client_fd];
-
-        std::string response =
-            "*" + std::to_string(queue.size()) + "\r\n";
-
-        for(const auto& queued_cmd : queue)
+        else if(cmd[0] == "TYPE")
         {
-            response += execute_command(queued_cmd);
+            std::string key = cmd[1];
+
+            auto exp_it = expiry_store.find(key);
+            if(exp_it != expiry_store.end())
+            {
+                if(current_time_ms() >= exp_it->second)
+                {
+                    kv_store.erase(key);
+                    expiry_store.erase(key);
+                }
+            }
+
+            if(kv_store.find(key) != kv_store.end())
+            {
+                send_resp(client_fd, resp_simple_string("string"));
+            }
+            else if(stream_store.find(key) != stream_store.end())
+            {
+                send_resp(client_fd, resp_simple_string("stream"));
+            }
+            else
+            {
+                send_resp(client_fd, resp_simple_string("none"));
+            }
         }
-
-        queue.clear();
-        in_transaction[client_fd] = false;
-
-        send_resp(client_fd, response);
-    }
-    else if(cmd[0] == "DISCARD")
-    {
-        if(!in_transaction[client_fd])
+        else if(cmd[0] == "XRANGE")
         {
-            send_resp(client_fd, resp_error("ERR DISCARD without MULTI"));
-            continue;
+            std::string key = cmd[1];
+            std::string start = normalize_start_id(cmd[2]);
+            std::string end = normalize_end_id(cmd[3]);
+
+            auto it = stream_store.find(key);
+
+            if(it == stream_store.end())
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            std::string response;
+            int count = 0;
+
+            for(const auto& entry : it->second)
+            {
+                if(compare_ids(entry.id, start) >= 0 &&
+                compare_ids(entry.id, end) <= 0)
+                {
+                    count++;
+                }
+            }
+
+            response =
+                "*" + std::to_string(count) + "\r\n";
+
+            for(const auto& entry : it->second)
+            {
+                if(compare_ids(entry.id, start) < 0 ||
+                compare_ids(entry.id, end) > 0)
+                {
+                    continue;
+                }
+
+                response += "*2\r\n";
+
+                response +=
+                    resp_bulk_string(entry.id);
+
+                response +=
+                    "*" +
+                    std::to_string(
+                        entry.fields.size() * 2
+                    ) +
+                    "\r\n";
+
+                for(const auto& field :
+                    entry.fields)
+                {
+                    response +=
+                        resp_bulk_string(field.first);
+
+                    response +=
+                        resp_bulk_string(field.second);
+                }
+            }
+
+            send_resp(client_fd, response);
         }
-
-        transaction_queue[client_fd].clear();
-        in_transaction[client_fd] = false;
-
-        send_resp(client_fd, resp_simple_string("OK"));
-    }
-    else if(cmd[0] == "RPUSH")
-    {
-        std::string key = cmd[1];
-
-        auto& list = list_store[key];
-
-        for(size_t i = 2; i < cmd.size(); i++)
+        else if(cmd[0] == "XREAD")
         {
-            list.push_back(cmd[i]);
-        }
+            auto toUpper = [](std::string s) {
+                for(char& c : s) c = std::toupper((unsigned char)c);
+                return s;
+            };
 
-        send_resp(client_fd, resp_integer(list.size()));
-    }
-    else if(cmd[0] == "LRANGE")
-    {
-        std::string key = cmd[1];
-    
-        int start = std::stoi(cmd[2]);
-        int stop  = std::stoi(cmd[3]);
-        auto it = list_store.find(key);
+            bool blocking = false;
+            int timeout_ms = 0;
+            int streams_index = 1;
 
-        if(it == list_store.end())
-        {
+            if(cmd.size() >= 2 && toUpper(cmd[1]) == "BLOCK")
+            {
+                blocking = true;
+                timeout_ms = std::stoi(cmd[2]);
+                streams_index = 4; // skip BLOCK <ms> STREAMS
+            }
+            else
+            {
+                streams_index = 2; // skip STREAMS
+            }
+
+            int stream_count = (cmd.size() - streams_index) / 2;
+
+            // Resolve all IDs upfront — '$' becomes the current last ID
+            // (must happen before any compare_ids call)
+            std::vector<std::string> resolved_ids;
+            for(int i = 0; i < stream_count; i++)
+            {
+                std::string key      = cmd[streams_index + i];
+                std::string start_id = cmd[streams_index + stream_count + i];
+
+                if(start_id == "$")
+                {
+                    auto it = stream_store.find(key);
+                    if(it != stream_store.end() && !it->second.empty())
+                        start_id = it->second.back().id;
+                    else
+                        start_id = "0-0";
+                }
+                resolved_ids.push_back(start_id);
+            }
+
+            // Build response using resolved IDs
+            auto build_multi_xread = [&]() -> std::string {
+                std::vector<std::string> stream_responses;
+
+                for(int i = 0; i < stream_count; i++)
+                {
+                    std::string key      = cmd[streams_index + i];
+                    std::string start_id = resolved_ids[i];
+
+                    auto it = stream_store.find(key);
+                    if(it == stream_store.end()) continue;
+
+                    std::vector<StreamEntry> matches;
+                    for(const auto& entry : it->second)
+                    {
+                        if(compare_ids(entry.id, start_id) > 0)
+                            matches.push_back(entry);
+                    }
+                    if(matches.empty()) continue;
+
+                    std::string sr;
+                    sr += "*2\r\n";
+                    sr += resp_bulk_string(key);
+                    sr += "*" + std::to_string(matches.size()) + "\r\n";
+
+                    for(const auto& entry : matches)
+                    {
+                        sr += "*2\r\n";
+                        sr += resp_bulk_string(entry.id);
+                        sr += "*" + std::to_string(entry.fields.size() * 2) + "\r\n";
+                        for(const auto& field : entry.fields)
+                        {
+                            sr += resp_bulk_string(field.first);
+                            sr += resp_bulk_string(field.second);
+                        }
+                    }
+                    stream_responses.push_back(sr);
+                }
+
+                if(stream_responses.empty()) return "";
+
+                std::string response =
+                    "*" + std::to_string(stream_responses.size()) + "\r\n";
+                for(const auto& sr : stream_responses)
+                    response += sr;
+                return response;
+            };
+
+            std::string response = build_multi_xread();
+
+            if(!response.empty())
+            {
+                send_resp(client_fd, response);
+                continue;
+            }
+
+            if(blocking)
+            {
+                auto deadline =
+                    std::chrono::steady_clock::now() +
+                    std::chrono::milliseconds(timeout_ms);
+
+                bool sent = false;
+                while(timeout_ms == 0 || std::chrono::steady_clock::now() < deadline)
+                {
+                    response = build_multi_xread();
+                    if(!response.empty())
+                    {
+                        send_resp(client_fd, response);
+                        sent = true;
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+
+                if(!sent)
+                    send_resp(client_fd, "*-1\r\n");
+
+                continue;
+            }
+
             send_resp(client_fd, "*0\r\n");
-            continue;
         }
-
-        auto& list = it->second;
-        int n = list.size();
-
-        if(start < 0)
+        else if(cmd[0] == "INCR")
         {
-            start = n + start;
+            send_resp(client_fd, execute_command(cmd));
+        }
+        else if(cmd[0] == "MULTI")
+        {
+            in_transaction[client_fd] = true;
+            send_resp(client_fd, resp_simple_string("OK"));
+        }
+        else if(cmd[0] == "EXEC")
+        {
+            if(!in_transaction[client_fd])
+            {
+                send_resp(
+                    client_fd,
+                    resp_error("ERR EXEC without MULTI")
+                );
+                continue;
+            }
+
+            auto& queue = transaction_queue[client_fd];
+
+            std::string response =
+                "*" + std::to_string(queue.size()) + "\r\n";
+
+            for(const auto& queued_cmd : queue)
+            {
+                response += execute_command(queued_cmd);
+            }
+
+            queue.clear();
+            in_transaction[client_fd] = false;
+
+            send_resp(client_fd, response);
+        }
+        else if(cmd[0] == "DISCARD")
+        {
+            if(!in_transaction[client_fd])
+            {
+                send_resp(client_fd, resp_error("ERR DISCARD without MULTI"));
+                continue;
+            }
+
+            transaction_queue[client_fd].clear();
+            in_transaction[client_fd] = false;
+
+            send_resp(client_fd, resp_simple_string("OK"));
+        }
+        else if(cmd[0] == "RPUSH")
+        {
+            std::string key = cmd[1];
+
+            auto& list = list_store[key];
+
+            for(size_t i = 2; i < cmd.size(); i++)
+            {
+                list.push_back(cmd[i]);
+            }
+
+            send_resp(client_fd, resp_integer(list.size()));
+        }
+        else if(cmd[0] == "LRANGE")
+        {
+            std::string key = cmd[1];
+        
+            int start = std::stoi(cmd[2]);
+            int stop  = std::stoi(cmd[3]);
+            auto it = list_store.find(key);
+
+            if(it == list_store.end())
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            auto& list = it->second;
+            int n = list.size();
 
             if(start < 0)
-                start = 0;
-        }
+            {
+                start = n + start;
 
-        if(stop < 0)
-        {
-            stop = n + stop;
+                if(start < 0)
+                    start = 0;
+            }
 
             if(stop < 0)
-                stop = 0;
-        }
+            {
+                stop = n + stop;
 
-        if(start >= n)
+                if(stop < 0)
+                    stop = 0;
+            }
+
+            if(start >= n)
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            if(stop >= n)
+            {
+                stop = n - 1;
+            }
+
+            if(start > stop)
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            std::vector<std::string> result;
+
+            for(int i = start; i <= stop; i++)
+            {
+                result.push_back(list[i]);
+            }
+
+            send_resp(
+                client_fd,
+                resp_bulk_string_array(result)
+            );
+        }
+        else if(cmd[0] == "LPUSH")
         {
-            send_resp(client_fd, "*0\r\n");
-            continue;
+            std::string key = cmd[1];
+
+            auto& list = list_store[key];
+
+            for(size_t i = 2; i < cmd.size(); i++)
+            {
+                list.insert(list.begin(), cmd[i]);
+            }
+
+            send_resp(client_fd, resp_integer(list.size()));
         }
 
-        if(stop >= n)
-        {
-            stop = n - 1;
-        }
-
-        if(start > stop)
-        {
-            send_resp(client_fd, "*0\r\n");
-            continue;
-        }
-
-        std::vector<std::string> result;
-
-        for(int i = start; i <= stop; i++)
-        {
-            result.push_back(list[i]);
-        }
-
-        send_resp(
-            client_fd,
-            resp_bulk_string_array(result)
-        );
     }
-  }
   
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
