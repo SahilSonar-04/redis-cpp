@@ -434,7 +434,8 @@ void handle_client(int client_fd)
     
     if(in_transaction[client_fd] &&
         cmd[0] != "EXEC" &&
-        cmd[0] != "MULTI")
+        cmd[0] != "MULTI" &&
+        cmd[0] != "DISCARD")
     {
         transaction_queue[client_fd].push_back(cmd);
         send_resp(client_fd, resp_simple_string("QUEUED"));
@@ -961,19 +962,14 @@ void handle_client(int client_fd)
     {
         if(!in_transaction[client_fd])
         {
-            send_resp(
-                client_fd,
-                resp_error("ERR DISCARD without MULTI")
-            );
+            send_resp(client_fd, resp_error("ERR DISCARD without MULTI"));
             continue;
         }
 
         transaction_queue[client_fd].clear();
         in_transaction[client_fd] = false;
 
-        send_resp(
-            client_fd,
-            resp_simple_string("OK")
+        send_resp(client_fd, resp_simple_string("OK")
         );
     }
   }
