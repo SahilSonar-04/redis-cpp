@@ -738,7 +738,6 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "XREAD")
     {
-        // Normalize to uppercase for comparison
         auto toUpper = [](std::string s) {
             for(char& c : s) c = std::toupper((unsigned char)c);
             return s;
@@ -748,18 +747,68 @@ void handle_client(int client_fd)
         int timeout_ms = 0;
         int streams_index = 1;
 
-        if(cmd.size() >= 5 && toUpper(cmd[1]) == "BLOCK")
+        if(cmd.size() >= 2 && toUpper(cmd[1]) == "BLOCK")
         {
             blocking = true;
             timeout_ms = std::stoi(cmd[2]);
-            streams_index = 4;   // index of the key name (after STREAMS)
+            streams_index = 4; // skip BLOCK <ms> STREAMS
+        }
+        else
+        {
+            streams_index = 2; // skip STREAMS
         }
 
         int stream_count = (cmd.size() - streams_index) / 2;
-        std::string key = cmd[streams_index];
-        std::string start_id = cmd[streams_index + stream_count];
 
-        std::string response = build_xread_response(key, start_id);
+        // Helper: build multi-stream response
+        auto build_multi_xread = [&]() -> std::string {
+            std::vector<std::string> stream_responses;
+
+            for(int i = 0; i < stream_count; i++)
+            {
+                std::string key      = cmd[streams_index + i];
+                std::string start_id = cmd[streams_index + stream_count + i];
+
+                auto it = stream_store.find(key);
+                if(it == stream_store.end()) continue;
+
+                std::vector<StreamEntry> matches;
+                for(const auto& entry : it->second)
+                {
+                    if(compare_ids(entry.id, start_id) > 0)
+                        matches.push_back(entry);
+                }
+                if(matches.empty()) continue;
+
+                std::string sr;
+                sr += "*2\r\n";
+                sr += resp_bulk_string(key);
+                sr += "*" + std::to_string(matches.size()) + "\r\n";
+
+                for(const auto& entry : matches)
+                {
+                    sr += "*2\r\n";
+                    sr += resp_bulk_string(entry.id);
+                    sr += "*" + std::to_string(entry.fields.size() * 2) + "\r\n";
+                    for(const auto& field : entry.fields)
+                    {
+                        sr += resp_bulk_string(field.first);
+                        sr += resp_bulk_string(field.second);
+                    }
+                }
+                stream_responses.push_back(sr);
+            }
+
+            if(stream_responses.empty()) return "";
+
+            std::string response =
+                "*" + std::to_string(stream_responses.size()) + "\r\n";
+            for(const auto& sr : stream_responses)
+                response += sr;
+            return response;
+        };
+
+        std::string response = build_multi_xread();
 
         if(!response.empty())
         {
@@ -776,17 +825,14 @@ void handle_client(int client_fd)
             bool sent = false;
             while(std::chrono::steady_clock::now() < deadline)
             {
-                response = build_xread_response(key, start_id);
-
+                response = build_multi_xread();
                 if(!response.empty())
                 {
                     send_resp(client_fd, response);
                     sent = true;
                     break;
                 }
-
-                std::this_thread::sleep_for(
-                    std::chrono::milliseconds(10));
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
 
             if(!sent)
