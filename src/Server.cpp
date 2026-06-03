@@ -1009,12 +1009,28 @@ void handle_client(int client_fd)
     else if(cmd[0] == "LRANGE")
     {
         std::string key = cmd[1];
-
+    
         int start = std::stoi(cmd[2]);
         int stop  = std::stoi(cmd[3]);
-
         auto it = list_store.find(key);
+        auto& list = it->second;
+        int n = list.size();
+        
+        if(start < 0)
+        {
+            start = n + start;
 
+            if(start < 0)
+                start = 0;
+        }
+
+        if(stop < 0)
+        {
+            stop = n + stop;
+
+            if(stop < 0)
+                stop = 0;
+        }
         if(it == list_store.end())
         {
             send_resp(client_fd, "*0\r\n");
