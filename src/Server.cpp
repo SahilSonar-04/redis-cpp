@@ -862,8 +862,18 @@ void handle_client(int client_fd)
 
         send_resp(client_fd, "*0\r\n");
     }
-  }
+    else if(cmd[0] == "INCR")
+    {
+        std::string key = cmd[1];
 
+        long long value = std::stoll(kv_store[key]);
+        value++;
+
+        kv_store[key] = std::to_string(value);
+
+        send_resp(client_fd, resp_integer(value));
+    }
+  }
   close(client_fd);
 }
 
