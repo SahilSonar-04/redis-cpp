@@ -321,6 +321,97 @@ std::string build_xread_response(const std::string& key, const std::string& star
     return response;
 }
 
+std::string execute_command(const std::vector<std::string>& cmd, const std::string& request = "")
+{
+    if(cmd[0] == "SET")
+    {
+        std::string key = cmd[1];
+        std::string value = cmd[2];
+
+        kv_store[key] = value;
+
+        for(int replica_fd : replica_fds)
+        {
+            if(!request.empty())
+                send_resp(replica_fd, request);
+        }
+
+        if(!request.empty())
+            master_repl_offset += request.size();
+
+        if(cmd.size() >= 5)
+        {
+            std::string option = cmd[3];
+
+            if(option == "PX" || option == "px" ||
+               option == "Px" || option == "pX")
+            {
+                long long ttl = std::stoll(cmd[4]);
+                expiry_store[key] =
+                    current_time_ms() + ttl;
+            }
+        }
+
+        return resp_simple_string("OK");
+    }
+
+    if(cmd[0] == "GET")
+    {
+        std::string key = cmd[1];
+
+        auto exp_it = expiry_store.find(key);
+
+        if(exp_it != expiry_store.end())
+        {
+            if(current_time_ms() >= exp_it->second)
+            {
+                kv_store.erase(key);
+                expiry_store.erase(key);
+            }
+        }
+
+        auto it = kv_store.find(key);
+
+        if(it == kv_store.end())
+            return resp_null_bulk_string();
+
+        return resp_bulk_string(it->second);
+    }
+
+    if(cmd[0] == "INCR")
+    {
+        std::string key = cmd[1];
+
+        auto it = kv_store.find(key);
+
+        if(it == kv_store.end())
+        {
+            kv_store[key] = "1";
+            return resp_integer(1);
+        }
+
+        try
+        {
+            long long value =
+                std::stoll(it->second);
+
+            value++;
+
+            it->second =
+                std::to_string(value);
+
+            return resp_integer(value);
+        }
+        catch(...)
+        {
+            return resp_error(
+                "ERR value is not an integer or out of range"
+            );
+        }
+    }
+
+    return resp_error("ERR unknown command");
+}
 void handle_client(int client_fd)
 {
   while (true)
@@ -361,56 +452,13 @@ void handle_client(int client_fd)
       std::string response = resp_bulk_string(argument);
       send_resp(client_fd, response);
     }
-    else if (cmd[0] == "SET")
+    else if(cmd[0] == "SET")
     {
-      std::string key = cmd[1];
-      std::string value = cmd[2];
-
-      kv_store[key] = value;
-      for(int replica_fd : replica_fds)
-      {
-          send_resp(replica_fd, request);
-      }
-      master_repl_offset += request.size();
-
-      if (cmd.size() >= 5)
-      {
-        std::string option = cmd[3];
-        if (option == "PX" || option == "px" || option == "Px" || option == "pX")
-        {
-          long long ttl = std::stoll(cmd[4]);
-          expiry_store[key] = current_time_ms() + ttl;
-        }
-      }
-      std::string response = resp_simple_string("OK");
-      send_resp(client_fd, response);
+        send_resp(client_fd, execute_command(cmd, request));
     }
     else if (cmd[0] == "GET")
     {
-      std::string key = cmd[1];
-
-      auto exp_it = expiry_store.find(key);
-      if (exp_it != expiry_store.end())
-      {
-        if (current_time_ms() >= exp_it->second)
-        {
-          kv_store.erase(key);
-          expiry_store.erase(key);
-        }
-      }
-      auto it = kv_store.find(key);
-
-      if (it == kv_store.end())
-      {
-        std::string response = resp_null_bulk_string();
-        send_resp(client_fd, response);
-      }
-      else
-      {
-        std::string value = it->second;
-        std::string response = resp_bulk_string(value);
-        send_resp(client_fd, response);
-      }
+      send_resp(client_fd, execute_command(cmd, request));
     }
     else if (cmd[0] == "CONFIG")
     {
@@ -876,36 +924,7 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "INCR")
     {
-        std::string key = cmd[1];
-
-        auto it = kv_store.find(key);
-
-        if(it == kv_store.end())
-        {
-            kv_store[key] = "1";
-            send_resp(client_fd, resp_integer(1));
-        }
-        else
-        {
-            try
-            {
-                long long value = std::stoll(it->second);
-                value++;
-
-                it->second = std::to_string(value);
-
-                send_resp(client_fd, resp_integer(value));
-            }
-            catch(...)
-            {
-                send_resp(
-                    client_fd,
-                    resp_error(
-                        "ERR value is not an integer or out of range"
-                    )
-                );
-            }
-        }
+        send_resp(client_fd, execute_command(cmd, request));
     }
     else if(cmd[0] == "MULTI")
     {
@@ -920,16 +939,29 @@ void handle_client(int client_fd)
                 client_fd,
                 resp_error("ERR EXEC without MULTI")
             );
+            continue;
         }
-        else
-        {
-            in_transaction[client_fd] = false;
 
-            send_resp(client_fd, "*0\r\n");
+        auto& queue = transaction_queue[client_fd];
+
+        std::string response =
+            "*" + std::to_string(queue.size()) + "\r\n";
+
+        for(const auto& queued_cmd : queue)
+        {
+            response += execute_command(queued_cmd);
         }
+
+        queue.clear();
+        in_transaction[client_fd] = false;
+
+        send_resp(client_fd, response);
     }
   }
-  close(client_fd);
+  
+    transaction_queue.erase(client_fd);
+    in_transaction.erase(client_fd);
+    close(client_fd);
 }
 
 // Apply a parsed RESP command in replica context (no response sent to master)
