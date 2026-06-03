@@ -895,6 +895,10 @@ void handle_client(int client_fd)
             }
         }
     }
+    else if(cmd[0] == "MULTI")
+    {
+        send_resp(client_fd, resp_simple_string("OK"));
+    }
   }
   close(client_fd);
 }
