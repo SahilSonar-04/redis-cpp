@@ -866,12 +866,22 @@ void handle_client(int client_fd)
     {
         std::string key = cmd[1];
 
-        long long value = std::stoll(kv_store[key]);
-        value++;
+        auto it = kv_store.find(key);
 
-        kv_store[key] = std::to_string(value);
+        if(it == kv_store.end())
+        {
+            kv_store[key] = "1";
+            send_resp(client_fd, resp_integer(1));
+        }
+        else
+        {
+            long long value = std::stoll(it->second);
+            value++;
 
-        send_resp(client_fd, resp_integer(value));
+            it->second = std::to_string(value);
+
+            send_resp(client_fd, resp_integer(value));
+        }
     }
   }
   close(client_fd);
