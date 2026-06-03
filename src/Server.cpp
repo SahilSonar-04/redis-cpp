@@ -1013,6 +1013,13 @@ void handle_client(int client_fd)
         int start = std::stoi(cmd[2]);
         int stop  = std::stoi(cmd[3]);
         auto it = list_store.find(key);
+
+        if(it == list_store.end())
+        {
+            send_resp(client_fd, "*0\r\n");
+            continue;
+        }
+
         auto& list = it->second;
         int n = list.size();
 
@@ -1031,21 +1038,16 @@ void handle_client(int client_fd)
             if(stop < 0)
                 stop = 0;
         }
-        if(it == list_store.end())
+
+        if(start >= n)
         {
             send_resp(client_fd, "*0\r\n");
             continue;
         }
 
-        if(start >= list.size())
+        if(stop >= n)
         {
-            send_resp(client_fd, "*0\r\n");
-            continue;
-        }
-
-        if(stop >= list.size())
-        {
-            stop = list.size() - 1;
+            stop = n - 1;
         }
 
         if(start > stop)
