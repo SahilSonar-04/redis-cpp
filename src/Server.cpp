@@ -818,6 +818,72 @@ void handle_client(int client_fd)
 
         if(blocking)
         {
+            // Resolve '$' to the current last ID for each stream
+            std::vector<std::string> resolved_ids;
+            for(int i = 0; i < stream_count; i++)
+            {
+                std::string key      = cmd[streams_index + i];
+                std::string start_id = cmd[streams_index + stream_count + i];
+
+                if(start_id == "$")
+                {
+                    auto it = stream_store.find(key);
+                    if(it != stream_store.end() && !it->second.empty())
+                        start_id = it->second.back().id;
+                    else
+                        start_id = "0-0";
+                }
+                resolved_ids.push_back(start_id);
+            }
+
+            // Rebuild build_multi_xread using resolved IDs
+            auto build_resolved = [&]() -> std::string {
+                std::vector<std::string> stream_responses;
+
+                for(int i = 0; i < stream_count; i++)
+                {
+                    std::string key      = cmd[streams_index + i];
+                    std::string start_id = resolved_ids[i];
+
+                    auto it = stream_store.find(key);
+                    if(it == stream_store.end()) continue;
+
+                    std::vector<StreamEntry> matches;
+                    for(const auto& entry : it->second)
+                    {
+                        if(compare_ids(entry.id, start_id) > 0)
+                            matches.push_back(entry);
+                    }
+                    if(matches.empty()) continue;
+
+                    std::string sr;
+                    sr += "*2\r\n";
+                    sr += resp_bulk_string(key);
+                    sr += "*" + std::to_string(matches.size()) + "\r\n";
+
+                    for(const auto& entry : matches)
+                    {
+                        sr += "*2\r\n";
+                        sr += resp_bulk_string(entry.id);
+                        sr += "*" + std::to_string(entry.fields.size() * 2) + "\r\n";
+                        for(const auto& field : entry.fields)
+                        {
+                            sr += resp_bulk_string(field.first);
+                            sr += resp_bulk_string(field.second);
+                        }
+                    }
+                    stream_responses.push_back(sr);
+                }
+
+                if(stream_responses.empty()) return "";
+
+                std::string response =
+                    "*" + std::to_string(stream_responses.size()) + "\r\n";
+                for(const auto& sr : stream_responses)
+                    response += sr;
+                return response;
+            };
+
             auto deadline =
                 std::chrono::steady_clock::now() +
                 std::chrono::milliseconds(timeout_ms);
@@ -825,7 +891,7 @@ void handle_client(int client_fd)
             bool sent = false;
             while(timeout_ms == 0 || std::chrono::steady_clock::now() < deadline)
             {
-                response = build_multi_xread();
+                std::string response = build_resolved();
                 if(!response.empty())
                 {
                     send_resp(client_fd, response);
