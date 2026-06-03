@@ -899,6 +899,13 @@ void handle_client(int client_fd)
     {
         send_resp(client_fd, resp_simple_string("OK"));
     }
+    else if(cmd[0] == "EXEC")
+    {
+        send_resp(
+            client_fd,
+            resp_error("ERR EXEC without MULTI")
+        );
+    }
   }
   close(client_fd);
 }
