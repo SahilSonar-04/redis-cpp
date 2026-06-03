@@ -23,15 +23,23 @@ struct StreamEntry
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
+
 std::unordered_map<
     std::string,
     std::vector<StreamEntry>
 > stream_store;
+
 std::unordered_map<int, bool> in_transaction;
+
 std::unordered_map<
     int,
     std::vector<std::vector<std::string>>
 > transaction_queue;
+
+std::unordered_map<
+    std::string,
+    std::vector<std::string>
+> list_store;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -412,6 +420,7 @@ std::string execute_command(const std::vector<std::string>& cmd, const std::stri
 
     return resp_error("ERR unknown command");
 }
+
 void handle_client(int client_fd)
 {
   while (true)
@@ -970,6 +979,15 @@ void handle_client(int client_fd)
         in_transaction[client_fd] = false;
 
         send_resp(client_fd, resp_simple_string("OK"));
+    }
+    else if(cmd[0] == "RPUSH")
+    {
+        std::string key = cmd[1];
+        std::string value = cmd[2];
+
+        list_store[key].push_back(value);
+
+        send_resp(client_fd, resp_integer(list_store[key].size()));
     }
   }
   
