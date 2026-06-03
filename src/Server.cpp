@@ -27,6 +27,7 @@ std::unordered_map<
     std::string,
     std::vector<StreamEntry>
 > stream_store;
+std::unordered_map<int, bool> in_transaction;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -897,14 +898,24 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "MULTI")
     {
+        in_transaction[client_fd] = true;
         send_resp(client_fd, resp_simple_string("OK"));
     }
     else if(cmd[0] == "EXEC")
     {
-        send_resp(
-            client_fd,
-            resp_error("ERR EXEC without MULTI")
-        );
+        if(!in_transaction[client_fd])
+        {
+            send_resp(
+                client_fd,
+                resp_error("ERR EXEC without MULTI")
+            );
+        }
+        else
+        {
+            in_transaction[client_fd] = false;
+
+            send_resp(client_fd, "*0\r\n");
+        }
     }
   }
   close(client_fd);
