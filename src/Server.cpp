@@ -969,8 +969,7 @@ void handle_client(int client_fd)
         transaction_queue[client_fd].clear();
         in_transaction[client_fd] = false;
 
-        send_resp(client_fd, resp_simple_string("OK")
-        );
+        send_resp(client_fd, resp_simple_string("OK"));
     }
   }
   
