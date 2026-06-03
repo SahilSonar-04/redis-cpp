@@ -103,6 +103,19 @@ std::string resp_array(const std::vector<std::string>& items)
     return result;
 }
 
+std::string resp_bulk_string_array(const std::vector<std::string>& items)
+{
+    std::string response =
+        "*" + std::to_string(items.size()) + "\r\n";
+
+    for(const auto& item : items)
+    {
+        response += resp_bulk_string(item);
+    }
+
+    return response;
+}
+
 void send_resp(int fd, const std::string& resp)
 {
     send(fd, resp.c_str(), resp.size(), 0);
@@ -991,9 +1004,52 @@ void handle_client(int client_fd)
             list.push_back(cmd[i]);
         }
 
+        send_resp(client_fd, resp_integer(list.size()));
+    }
+    else if(cmd[0] == "LRANGE")
+    {
+        std::string key = cmd[1];
+
+        int start = std::stoi(cmd[2]);
+        int stop  = std::stoi(cmd[3]);
+
+        auto it = list_store.find(key);
+
+        if(it == list_store.end())
+        {
+            send_resp(client_fd, "*0\r\n");
+            continue;
+        }
+
+        auto& list = it->second;
+
+        if(start >= list.size())
+        {
+            send_resp(client_fd, "*0\r\n");
+            continue;
+        }
+
+        if(stop >= list.size())
+        {
+            stop = list.size() - 1;
+        }
+
+        if(start > stop)
+        {
+            send_resp(client_fd, "*0\r\n");
+            continue;
+        }
+
+        std::vector<std::string> result;
+
+        for(int i = start; i <= stop; i++)
+        {
+            result.push_back(list[i]);
+        }
+
         send_resp(
             client_fd,
-            resp_integer(list.size())
+            resp_bulk_string_array(result)
         );
     }
   }
