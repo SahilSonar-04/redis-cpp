@@ -983,11 +983,18 @@ void handle_client(int client_fd)
     else if(cmd[0] == "RPUSH")
     {
         std::string key = cmd[1];
-        std::string value = cmd[2];
 
-        list_store[key].push_back(value);
+        auto& list = list_store[key];
 
-        send_resp(client_fd, resp_integer(list_store[key].size()));
+        for(size_t i = 2; i < cmd.size(); i++)
+        {
+            list.push_back(cmd[i]);
+        }
+
+        send_resp(
+            client_fd,
+            resp_integer(list.size())
+        );
     }
   }
   
