@@ -458,7 +458,7 @@ void handle_client(int client_fd)
     }
     else if (cmd[0] == "GET")
     {
-      send_resp(client_fd, execute_command(cmd, request));
+      send_resp(client_fd, execute_command(cmd));
     }
     else if (cmd[0] == "CONFIG")
     {
@@ -924,7 +924,7 @@ void handle_client(int client_fd)
     }
     else if(cmd[0] == "INCR")
     {
-        send_resp(client_fd, execute_command(cmd, request));
+        send_resp(client_fd, execute_command(cmd));
     }
     else if(cmd[0] == "MULTI")
     {
@@ -956,6 +956,25 @@ void handle_client(int client_fd)
         in_transaction[client_fd] = false;
 
         send_resp(client_fd, response);
+    }
+    else if(cmd[0] == "DISCARD")
+    {
+        if(!in_transaction[client_fd])
+        {
+            send_resp(
+                client_fd,
+                resp_error("ERR DISCARD without MULTI")
+            );
+            continue;
+        }
+
+        transaction_queue[client_fd].clear();
+        in_transaction[client_fd] = false;
+
+        send_resp(
+            client_fd,
+            resp_simple_string("OK")
+        );
     }
   }
   
