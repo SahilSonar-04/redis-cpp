@@ -823,7 +823,7 @@ void handle_client(int client_fd)
                 std::chrono::milliseconds(timeout_ms);
 
             bool sent = false;
-            while(std::chrono::steady_clock::now() < deadline)
+            while(timeout_ms == 0 || std::chrono::steady_clock::now() < deadline)
             {
                 response = build_multi_xread();
                 if(!response.empty())
