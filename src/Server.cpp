@@ -1015,7 +1015,7 @@ void handle_client(int client_fd)
         auto it = list_store.find(key);
         auto& list = it->second;
         int n = list.size();
-        
+
         if(start < 0)
         {
             start = n + start;
@@ -1036,8 +1036,6 @@ void handle_client(int client_fd)
             send_resp(client_fd, "*0\r\n");
             continue;
         }
-
-        auto& list = it->second;
 
         if(start >= list.size())
         {
