@@ -53,6 +53,11 @@ std::unordered_map<
     std::vector<BlockedClient>
 > blpop_waiters;
 
+std::unordered_map<
+    std::string,
+    std::vector<int>
+> channel_subscribers;
+
 std::string redis_dir;
 std::string redis_dbfilename;
 std::string master_host;
@@ -473,6 +478,21 @@ void wake_blpop_client(
         });
 
     send_resp(client_fd, response);
+}
+
+std::string resp_subscribe(
+    const std::string& channel,
+    int count
+)
+{
+    std::string response;
+
+    response += "*3\r\n";
+    response += resp_bulk_string("subscribe");
+    response += resp_bulk_string(channel);
+    response += resp_integer(count);
+
+    return response;
 }
 
 void handle_client(int client_fd)
@@ -1300,6 +1320,14 @@ void handle_client(int client_fd)
             }
 
             continue;
+        }
+        else if(cmd[0] == "SUBSCRIBE")
+        {
+            std::string channel = cmd[1];
+
+            channel_subscribers[channel].push_back(client_fd);
+
+            send_resp(client_fd, resp_subscribe(channel, 1));
         }
 
     }
