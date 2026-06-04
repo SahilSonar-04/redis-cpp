@@ -12,6 +12,7 @@
 #include <vector>
 #include <chrono>
 #include <fstream>
+#include <algorithm>
 
 //GLOBALS
 struct StreamEntry
@@ -1233,6 +1234,21 @@ void handle_client(int client_fd)
 
     }
   
+    for(auto& [key, waiters] : blpop_waiters)
+    {
+        waiters.erase(
+            std::remove_if(
+                waiters.begin(),
+                waiters.end(),
+                [client_fd](const BlockedClient& b)
+                {
+                    return b.fd == client_fd;
+                }
+            ),
+            waiters.end()
+        );
+    }
+
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
     close(client_fd);
