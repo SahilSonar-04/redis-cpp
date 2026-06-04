@@ -1247,6 +1247,57 @@ void handle_client(int client_fd)
                     deadline_ms
                 }
             );
+            if(deadline_ms != 0)
+            {
+                while(true)
+                {
+                    bool still_waiting = false;
+
+                    auto wait_it = blpop_waiters.find(key);
+
+                    if(wait_it != blpop_waiters.end())
+                    {
+                        for(const auto& waiter : wait_it->second)
+                        {
+                            if(waiter.fd == client_fd)
+                            {
+                                still_waiting = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if(!still_waiting)
+                    {
+                        // RPUSH already served this client
+                        break;
+                    }
+
+                    if(current_time_ms() >= deadline_ms)
+                    {
+                        auto& waiters = blpop_waiters[key];
+
+                        waiters.erase(
+                            std::remove_if(
+                                waiters.begin(),
+                                waiters.end(),
+                                [client_fd](const BlockedClient& b)
+                                {
+                                    return b.fd == client_fd;
+                                }
+                            ),
+                            waiters.end()
+                        );
+
+                        send_resp(client_fd, "*-1\r\n");
+                        break;
+                    }
+
+                    std::this_thread::sleep_for(
+                        std::chrono::milliseconds(5)
+                    );
+                }
+            }
 
             continue;
         }
