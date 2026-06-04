@@ -66,11 +66,6 @@ std::unordered_map<
 
 std::unordered_map<int, bool> subscribed_mode;
 
-std::unordered_map<
-    std::string,
-    std::vector<int>
-> channel_subscribers;
-
 std::string redis_dir;
 std::string redis_dbfilename;
 std::string master_host;
