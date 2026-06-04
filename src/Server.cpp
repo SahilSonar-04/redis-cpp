@@ -1032,29 +1032,34 @@ void handle_client(int client_fd)
 
             auto& list = list_store[key];
 
-           for(size_t i = 2; i < cmd.size(); i++)
+            int pushed = 0;
+
+            for(size_t i = 2; i < cmd.size(); i++)
             {
                 list.push_back(cmd[i]);
-
-                auto wait_it =
-                    blpop_waiters.find(key);
-
-                if(wait_it != blpop_waiters.end() &&
-                !wait_it->second.empty())
-                {
-                    std::string value =
-                        list.front();
-
-                    list.erase(list.begin());
-
-                    wake_blpop_client(
-                        key,
-                        value
-                    );
-                }
+                pushed++;
             }
 
-            send_resp(client_fd, resp_integer(list.size()));
+            int return_length = list.size();
+
+            auto wait_it = blpop_waiters.find(key);
+
+            while(wait_it != blpop_waiters.end() &&
+                !wait_it->second.empty() &&
+                !list.empty())
+            {
+                std::string value = list.front();
+                list.erase(list.begin());
+
+                wake_blpop_client(key, value);
+
+                wait_it = blpop_waiters.find(key);
+            }
+
+            send_resp(
+                client_fd,
+                resp_integer(return_length)
+            );
         }
         else if(cmd[0] == "LRANGE")
         {
