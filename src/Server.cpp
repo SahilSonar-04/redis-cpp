@@ -1074,6 +1074,21 @@ void handle_client(int client_fd)
 
             send_resp(client_fd, resp_integer(list.size()));
         }
+        else if(cmd[0] == "LLEN")
+        {
+            std::string key = cmd[1];
+
+            auto it = list_store.find(key);
+
+            if(it == list_store.end())
+            {
+                send_resp(client_fd, resp_integer(0));
+                continue;
+            }
+
+            send_resp(
+                client_fd, resp_integer(it->second.size()));
+        }
 
     }
   
