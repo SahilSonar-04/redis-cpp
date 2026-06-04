@@ -562,8 +562,23 @@ void handle_client(int client_fd)
 
         if (cmd[0] == "PING")
         {
-        std::string response = resp_simple_string("PONG");
-        send_resp(client_fd, response);
+            if(subscribed_mode[client_fd])
+            {
+                std::string response;
+
+                response += "*2\r\n";
+                response += resp_bulk_string("pong");
+                response += resp_bulk_string("");
+
+                send_resp(client_fd, response);
+            }
+            else
+            {
+                send_resp(
+                    client_fd,
+                    resp_simple_string("PONG")
+                );
+            }
         }
         else if (cmd[0] == "ECHO")
         {
