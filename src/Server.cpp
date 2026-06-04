@@ -1104,13 +1104,41 @@ void handle_client(int client_fd)
                 continue;
             }
 
-            std::string value = it->second.front();
+            auto& list = it->second;
 
-            it->second.erase(it->second.begin());
+            // LPOP key
+            if(cmd.size() == 2)
+            {
+                std::string value = list.front();
+
+                list.erase(list.begin());
+
+                send_resp(
+                    client_fd,
+                    resp_bulk_string(value)
+                );
+                continue;
+            }
+
+            // LPOP key count
+            int count = std::stoi(cmd[2]);
+
+            if(count > (int)list.size())
+            {
+                count = list.size();
+            }
+
+            std::vector<std::string> removed;
+
+            for(int i = 0; i < count; i++)
+            {
+                removed.push_back(list.front());
+                list.erase(list.begin());
+            }
 
             send_resp(
                 client_fd,
-                resp_bulk_string(value)
+                resp_bulk_string_array(removed)
             );
         }
 
