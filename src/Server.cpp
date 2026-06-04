@@ -64,6 +64,8 @@ std::unordered_map<
     std::unordered_set<std::string>
 > client_subscriptions;
 
+std::unordered_map<int, bool> subscribed_mode;
+
 std::string redis_dir;
 std::string redis_dbfilename;
 std::string master_host;
@@ -514,6 +516,40 @@ void handle_client(int client_fd)
         std::vector<std::string> cmd = parse_resp(request);
         if (cmd.empty()) continue;
         
+        auto to_upper = [](std::string s)
+        {
+            for(char& c : s)
+                c = std::toupper((unsigned char)c);
+            return s;
+        };
+
+        if(subscribed_mode[client_fd])
+        {
+            std::string command = to_upper(cmd[0]);
+
+            bool allowed =
+                command == "SUBSCRIBE" ||
+                command == "UNSUBSCRIBE" ||
+                command == "PSUBSCRIBE" ||
+                command == "PUNSUBSCRIBE" ||
+                command == "PING" ||
+                command == "QUIT";
+
+            if(!allowed)
+            {
+                std::string err =
+                    "-ERR Can't execute '" +
+                    std::string(cmd[0]) +
+                    "': only (P|S)SUBSCRIBE / "
+                    "(P|S)UNSUBSCRIBE / "
+                    "PING / QUIT / RESET are allowed "
+                    "in this context\r\n";
+
+                send_resp(client_fd, err);
+                continue;
+            }
+        }
+
         if(in_transaction[client_fd] &&
             cmd[0] != "EXEC" &&
             cmd[0] != "MULTI" &&
@@ -1329,6 +1365,8 @@ void handle_client(int client_fd)
         }
         else if(cmd[0] == "SUBSCRIBE")
         {
+            subscribed_mode[client_fd] = true;
+
             std::string channel = cmd[1];
 
             auto& subscriptions =
@@ -1375,6 +1413,7 @@ void handle_client(int client_fd)
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
     client_subscriptions.erase(client_fd);
+    subscribed_mode.erase(client_fd);
     close(client_fd);
 }
 
