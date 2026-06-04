@@ -13,6 +13,7 @@
 #include <chrono>
 #include <fstream>
 #include <algorithm>
+#include <unordered_set>
 
 //GLOBALS
 struct StreamEntry
@@ -57,6 +58,11 @@ std::unordered_map<
     std::string,
     std::vector<int>
 > channel_subscribers;
+
+std::unordered_map<
+    int,
+    std::unordered_set<std::string>
+> client_subscriptions;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -1325,9 +1331,28 @@ void handle_client(int client_fd)
         {
             std::string channel = cmd[1];
 
-            channel_subscribers[channel].push_back(client_fd);
+            auto& subscriptions =
+                client_subscriptions[client_fd];
 
-            send_resp(client_fd, resp_subscribe(channel, 1));
+            bool already_subscribed =
+                subscriptions.count(channel);
+
+            if(!already_subscribed)
+            {
+                subscriptions.insert(channel);
+                channel_subscribers[channel].push_back(client_fd);
+            }
+
+            int count = subscriptions.size();
+
+            std::string response;
+
+            response += "*3\r\n";
+            response += resp_bulk_string("subscribe");
+            response += resp_bulk_string(channel);
+            response += resp_integer(count);
+
+            send_resp(client_fd, response);
         }
 
     }
@@ -1349,6 +1374,7 @@ void handle_client(int client_fd)
 
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
+    client_subscriptions.erase(client_fd);
     close(client_fd);
 }
 
