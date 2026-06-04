@@ -66,6 +66,11 @@ std::unordered_map<
 
 std::unordered_map<int, bool> subscribed_mode;
 
+std::unordered_map<
+    std::string,
+    std::vector<int>
+> channel_subscribers;
+
 std::string redis_dir;
 std::string redis_dbfilename;
 std::string master_host;
@@ -1406,6 +1411,24 @@ void handle_client(int client_fd)
             response += resp_integer(count);
 
             send_resp(client_fd, response);
+        }
+        else if(cmd[0] == "PUBLISH")
+        {
+            std::string channel = cmd[1];
+
+            auto it = channel_subscribers.find(channel);
+
+            int subscriber_count = 0;
+
+            if(it != channel_subscribers.end())
+            {
+                subscriber_count = it->second.size();
+            }
+
+            send_resp(
+                client_fd,
+                resp_integer(subscriber_count)
+            );
         }
 
     }
