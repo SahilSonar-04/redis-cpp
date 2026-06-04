@@ -1089,6 +1089,30 @@ void handle_client(int client_fd)
             send_resp(
                 client_fd, resp_integer(it->second.size()));
         }
+        else if(cmd[0] == "LPOP")
+        {
+            std::string key = cmd[1];
+
+            auto it = list_store.find(key);
+
+            if(it == list_store.end() || it->second.empty())
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+                continue;
+            }
+
+            std::string value = it->second.front();
+
+            it->second.erase(it->second.begin());
+
+            send_resp(
+                client_fd,
+                resp_bulk_string(value)
+            );
+        }
 
     }
   
