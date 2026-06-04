@@ -20,6 +20,11 @@ struct StreamEntry
     std::vector<std::pair<std::string,std::string>> fields;
 };
 
+struct BlockedClient
+{
+    int fd;
+};
+
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
@@ -40,6 +45,11 @@ std::unordered_map<
     std::string,
     std::vector<std::string>
 > list_store;
+
+std::unordered_map<
+    std::string,
+    std::vector<BlockedClient>
+> blpop_waiters;
 
 std::string redis_dir;
 std::string redis_dbfilename;
@@ -432,6 +442,35 @@ std::string execute_command(const std::vector<std::string>& cmd, const std::stri
     }
 
     return resp_error("ERR unknown command");
+}
+
+void wake_blpop_client(
+    const std::string& key,
+    const std::string& value
+)
+{
+    auto wait_it = blpop_waiters.find(key);
+
+    if(wait_it == blpop_waiters.end() ||
+       wait_it->second.empty())
+    {
+        return;
+    }
+
+    int client_fd =
+        wait_it->second.front().fd;
+
+    wait_it->second.erase(
+        wait_it->second.begin()
+    );
+
+    std::string response =
+        resp_bulk_string_array({
+            key,
+            value
+        });
+
+    send_resp(client_fd, response);
 }
 
 void handle_client(int client_fd)
@@ -992,9 +1031,26 @@ void handle_client(int client_fd)
 
             auto& list = list_store[key];
 
-            for(size_t i = 2; i < cmd.size(); i++)
+           for(size_t i = 2; i < cmd.size(); i++)
             {
                 list.push_back(cmd[i]);
+
+                auto wait_it =
+                    blpop_waiters.find(key);
+
+                if(wait_it != blpop_waiters.end() &&
+                !wait_it->second.empty())
+                {
+                    std::string value =
+                        list.front();
+
+                    list.erase(list.begin());
+
+                    wake_blpop_client(
+                        key,
+                        value
+                    );
+                }
             }
 
             send_resp(client_fd, resp_integer(list.size()));
@@ -1140,6 +1196,39 @@ void handle_client(int client_fd)
                 client_fd,
                 resp_bulk_string_array(removed)
             );
+        }
+        else if(cmd[0] == "BLPOP")
+        {
+            std::string key = cmd[1];
+
+            auto it = list_store.find(key);
+
+            if(it != list_store.end() &&
+            !it->second.empty())
+            {
+                std::string value =
+                    it->second.front();
+
+                it->second.erase(
+                    it->second.begin()
+                );
+
+                send_resp(
+                    client_fd,
+                    resp_bulk_string_array({
+                        key,
+                        value
+                    })
+                );
+
+                continue;
+            }
+
+            blpop_waiters[key].push_back(
+                {client_fd}
+            );
+
+            continue;
         }
 
     }
