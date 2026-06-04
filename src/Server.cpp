@@ -518,6 +518,21 @@ std::string resp_pubsub_message(
     return response;
 }
 
+std::string resp_unsubscribe(
+    const std::string& channel,
+    int remaining_count
+)
+{
+    std::string response;
+
+    response += "*3\r\n";
+    response += resp_bulk_string("unsubscribe");
+    response += resp_bulk_string(channel);
+    response += resp_integer(remaining_count);
+
+    return response;
+}
+
 void handle_client(int client_fd)
 {
     while (true)
@@ -1454,6 +1469,55 @@ void handle_client(int client_fd)
                 client_fd,
                 resp_integer(subscriber_count)
             );
+        }
+        else if(cmd[0] == "UNSUBSCRIBE")
+        {
+            std::string channel = cmd[1];
+
+            auto& subscriptions =
+                client_subscriptions[client_fd];
+
+            auto sub_it =
+                subscriptions.find(channel);
+
+            if(sub_it != subscriptions.end())
+            {
+                subscriptions.erase(sub_it);
+
+                auto chan_it =
+                    channel_subscribers.find(channel);
+
+                if(chan_it != channel_subscribers.end())
+                {
+                    auto& subscribers =
+                        chan_it->second;
+
+                    subscribers.erase(
+                        std::remove(
+                            subscribers.begin(),
+                            subscribers.end(),
+                            client_fd
+                        ),
+                        subscribers.end()
+                    );
+                }
+            }
+
+            int remaining =
+                subscriptions.size();
+
+            send_resp(
+                client_fd,
+                resp_unsubscribe(
+                    channel,
+                    remaining
+                )
+            );
+
+            if(remaining == 0)
+            {
+                subscribed_mode[client_fd] = false;
+            }
         }
 
     }
