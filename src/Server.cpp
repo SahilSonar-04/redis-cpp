@@ -503,6 +503,21 @@ std::string resp_subscribe(
     return response;
 }
 
+std::string resp_pubsub_message(
+    const std::string& channel,
+    const std::string& message
+)
+{
+    std::string response;
+
+    response += "*3\r\n";
+    response += resp_bulk_string("message");
+    response += resp_bulk_string(channel);
+    response += resp_bulk_string(message);
+
+    return response;
+}
+
 void handle_client(int client_fd)
 {
     while (true)
@@ -1410,6 +1425,7 @@ void handle_client(int client_fd)
         else if(cmd[0] == "PUBLISH")
         {
             std::string channel = cmd[1];
+            std::string message = cmd[2];
 
             auto it = channel_subscribers.find(channel);
 
@@ -1418,6 +1434,20 @@ void handle_client(int client_fd)
             if(it != channel_subscribers.end())
             {
                 subscriber_count = it->second.size();
+
+                std::string pubsub_msg =
+                    resp_pubsub_message(
+                        channel,
+                        message
+                    );
+
+                for(int subscriber_fd : it->second)
+                {
+                    send_resp(
+                        subscriber_fd,
+                        pubsub_msg
+                    );
+                }
             }
 
             send_resp(
@@ -1440,6 +1470,18 @@ void handle_client(int client_fd)
                 }
             ),
             waiters.end()
+        );
+    }
+
+    for(auto& [channel, subscribers] : channel_subscribers)
+    {
+        subscribers.erase(
+            std::remove(
+                subscribers.begin(),
+                subscribers.end(),
+                client_fd
+            ),
+            subscribers.end()
         );
     }
 
