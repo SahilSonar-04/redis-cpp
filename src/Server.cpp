@@ -24,6 +24,7 @@ struct StreamEntry
 struct BlockedClient
 {
     int fd;
+    long long deadline_ms; // 0 => infinite
 };
 
 std::unordered_map<std::string, std::string> kv_store;
@@ -1206,7 +1207,17 @@ void handle_client(int client_fd)
         else if(cmd[0] == "BLPOP")
         {
             std::string key = cmd[1];
+            double timeout_seconds = std::stod(cmd[2]);
+            long long deadline_ms = 0;
 
+            if(timeout_seconds > 0)
+            {
+                deadline_ms =
+                    current_time_ms() +
+                    static_cast<long long>(
+                        timeout_seconds * 1000
+                    );
+            }
             auto it = list_store.find(key);
 
             if(it != list_store.end() &&
@@ -1231,7 +1242,10 @@ void handle_client(int client_fd)
             }
 
             blpop_waiters[key].push_back(
-                {client_fd}
+                {
+                    client_fd,
+                    deadline_ms
+                }
             );
 
             continue;
