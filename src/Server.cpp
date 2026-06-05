@@ -1798,6 +1798,10 @@ void handle_client(int client_fd)
                 )
             );
         }
+        else if(cmd[0] == "GEOADD")
+        {
+            send_resp(client_fd, resp_integer(1));
+        }
 
     }
   
