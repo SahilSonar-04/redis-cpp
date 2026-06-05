@@ -1581,8 +1581,49 @@ void handle_client(int client_fd)
                 resp_integer(found ? 0 : 1)
             );
         }
+        else if(cmd[0] == "ZRANK")
+        {
+            std::string key = cmd[1];
+            std::string member = cmd[2];
 
-        
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+                continue;
+            }
+
+            auto& zset = it->second;
+
+            bool found = false;
+
+            for(size_t i = 0; i < zset.size(); i++)
+            {
+                if(zset[i].member == member)
+                {
+                    send_resp(
+                        client_fd,
+                        resp_integer(i)
+                    );
+
+                    found = true;
+                    break;
+                }
+            }
+
+            if(!found)
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+            }
+        }
+
     }
   
     for(auto& [key, waiters] : blpop_waiters)
