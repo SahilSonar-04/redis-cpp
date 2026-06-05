@@ -544,6 +544,23 @@ std::string resp_unsubscribe(
     return response;
 }
 
+std::string score_to_string(double score)
+{
+    std::string s = std::to_string(score);
+
+    while(!s.empty() && s.back() == '0')
+    {
+        s.pop_back();
+    }
+
+    if(!s.empty() && s.back() == '.')
+    {
+        s.pop_back();
+    }
+
+    return s;
+}
+
 void handle_client(int client_fd)
 {
     while (true)
@@ -1706,7 +1723,48 @@ void handle_client(int client_fd)
 
             send_resp(client_fd, resp_integer(it->second.size()));
         }
+        else if(cmd[0] == "ZSCORE")
+        {
+            std::string key = cmd[1];
+            std::string member = cmd[2];
 
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+                continue;
+            }
+
+            bool found = false;
+
+            for(const auto& entry : it->second)
+            {
+                if(entry.member == member)
+                {
+                    send_resp(
+                        client_fd,
+                        resp_bulk_string(
+                            score_to_string(entry.score)
+                        )
+                    );
+
+                    found = true;
+                    break;
+                }
+            }
+
+            if(!found)
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+            }
+        }
 
     }
   
