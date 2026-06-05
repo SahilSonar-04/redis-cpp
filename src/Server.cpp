@@ -1800,6 +1800,29 @@ void handle_client(int client_fd)
         }
         else if(cmd[0] == "GEOADD")
         {
+            double longitude = std::stod(cmd[2]);
+            double latitude  = std::stod(cmd[3]);
+
+            bool valid_longitude =
+                longitude >= -180.0 &&
+                longitude <= 180.0;
+
+            bool valid_latitude =
+                latitude >= -85.05112878 &&
+                latitude <= 85.05112878;
+
+            if(!valid_longitude || !valid_latitude)
+            {
+                send_resp(
+                    client_fd,
+                    resp_error(
+                        "ERR invalid longitude,latitude pair"
+                    )
+                );
+
+                continue;
+            }
+
             send_resp(client_fd, resp_integer(1));
         }
 
