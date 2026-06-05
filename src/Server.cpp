@@ -1543,7 +1543,25 @@ void handle_client(int client_fd)
 
             auto& zset = zset_store[key];
 
-            zset.push_back({score, member});
+            bool found = false;
+
+            for(auto& entry : zset)
+            {
+                if(entry.member == member)
+                {
+                    entry.score = score;
+                    found = true;
+                    break;
+                }
+            }
+
+            if(!found)
+            {
+                zset.push_back({
+                    score,
+                    member
+                });
+            }
 
             std::sort(
                 zset.begin(),
@@ -1558,9 +1576,13 @@ void handle_client(int client_fd)
                 }
             );
 
-            send_resp(client_fd, resp_integer(1));
+            send_resp(
+                client_fd,
+                resp_integer(found ? 0 : 1)
+            );
         }
 
+        
     }
   
     for(auto& [key, waiters] : blpop_waiters)
