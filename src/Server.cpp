@@ -1623,6 +1623,56 @@ void handle_client(int client_fd)
                 );
             }
         }
+        else if(cmd[0] == "ZRANGE")
+        {
+            std::string key = cmd[1];
+
+            int start = std::stoi(cmd[2]);
+            int stop  = std::stoi(cmd[3]);
+
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            auto& zset = it->second;
+
+            int n = zset.size();
+
+            if(start >= n)
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            if(stop >= n)
+            {
+                stop = n - 1;
+            }
+
+            if(start > stop)
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            std::vector<std::string> members;
+
+            for(int i = start; i <= stop; i++)
+            {
+                members.push_back(
+                    zset[i].member
+                );
+            }
+
+            send_resp(
+                client_fd,
+                resp_bulk_string_array(members)
+            );
+        }
 
     }
   
