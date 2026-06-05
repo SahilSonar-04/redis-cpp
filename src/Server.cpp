@@ -1759,6 +1759,45 @@ void handle_client(int client_fd)
                 );
             }
         }
+        else if(cmd[0] == "ZREM")
+        {
+            std::string key = cmd[1];
+            std::string member = cmd[2];
+
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(
+                    client_fd,
+                    resp_integer(0)
+                );
+                continue;
+            }
+
+            auto& zset = it->second;
+
+            auto old_size = zset.size();
+
+            zset.erase(
+                std::remove_if(
+                    zset.begin(),
+                    zset.end(),
+                    [&member](const ZSetEntry& entry)
+                    {
+                        return entry.member == member;
+                    }
+                ),
+                zset.end()
+            );
+
+            send_resp(
+                client_fd,
+                resp_integer(
+                    old_size != zset.size() ? 1 : 0
+                )
+            );
+        }
 
     }
   
