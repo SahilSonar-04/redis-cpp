@@ -28,6 +28,17 @@ struct BlockedClient
     long long deadline_ms; // 0 => infinite
 };
 
+struct ZSetEntry
+{
+    double score;
+    std::string member;
+};
+
+std::unordered_map<
+    std::string,
+    std::vector<ZSetEntry>
+> zset_store;
+
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
@@ -893,6 +904,11 @@ void handle_client(int client_fd)
             {
                 send_resp(client_fd, resp_simple_string("stream"));
             }
+            else if(zset_store.find(key) != zset_store.end())
+            {
+                send_resp(client_fd,
+                    resp_simple_string("zset"));
+            }
             else
             {
                 send_resp(client_fd, resp_simple_string("none"));
@@ -1518,6 +1534,31 @@ void handle_client(int client_fd)
             {
                 subscribed_mode[client_fd] = false;
             }
+        }
+        else if(cmd[0] == "ZADD")
+        {
+            std::string key = cmd[1];
+            double score = std::stod(cmd[2]);
+            std::string member = cmd[3];
+
+            auto& zset = zset_store[key];
+
+            zset.push_back({score, member});
+
+            std::sort(
+                zset.begin(),
+                zset.end(),
+                [](const ZSetEntry& a,
+                const ZSetEntry& b)
+                {
+                    if(a.score != b.score)
+                        return a.score < b.score;
+
+                    return a.member < b.member;
+                }
+            );
+
+            send_resp(client_fd, resp_integer(1));
         }
 
     }
