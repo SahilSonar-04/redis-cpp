@@ -14,6 +14,8 @@
 #include <fstream>
 #include <algorithm>
 #include <unordered_set>
+#include <sstream>
+#include <iomanip>
 
 //GLOBALS
 struct StreamEntry
@@ -546,19 +548,11 @@ std::string resp_unsubscribe(
 
 std::string score_to_string(double score)
 {
-    std::string s = std::to_string(score);
+    std::ostringstream oss;
 
-    while(!s.empty() && s.back() == '0')
-    {
-        s.pop_back();
-    }
+    oss << std::setprecision(17) << score;
 
-    if(!s.empty() && s.back() == '.')
-    {
-        s.pop_back();
-    }
-
-    return s;
+    return oss.str();
 }
 
 void handle_client(int client_fd)
