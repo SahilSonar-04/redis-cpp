@@ -1689,6 +1689,24 @@ void handle_client(int client_fd)
                 resp_bulk_string_array(members)
             );
         }
+        else if(cmd[0] == "ZCARD")
+        {
+            std::string key = cmd[1];
+
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(
+                    client_fd,
+                    resp_integer(0)
+                );
+                continue;
+            }
+
+            send_resp(client_fd, resp_integer(it->second.size()));
+        }
+
 
     }
   
