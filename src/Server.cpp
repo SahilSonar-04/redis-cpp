@@ -37,6 +37,12 @@ struct ZSetEntry
     std::string member;
 };
 
+struct Coordinates
+{
+    double latitude;
+    double longitude;
+};
+
 std::unordered_map<
     std::string,
     std::vector<ZSetEntry>
@@ -652,6 +658,80 @@ uint64_t geo_encode(
         lat_int,
         lon_int
     );
+}
+
+uint32_t compact_int64_to_int32(uint64_t v)
+{
+    v = v & 0x5555555555555555ULL;
+    v = (v | (v >> 1)) & 0x3333333333333333ULL;
+    v = (v | (v >> 2)) & 0x0F0F0F0F0F0F0F0FULL;
+    v = (v | (v >> 4)) & 0x00FF00FF00FF00FFULL;
+    v = (v | (v >> 8)) & 0x0000FFFF0000FFFFULL;
+    v = (v | (v >> 16)) & 0x00000000FFFFFFFFULL;
+
+    return static_cast<uint32_t>(v);
+}
+
+Coordinates convert_grid_numbers_to_coordinates(
+    uint32_t grid_latitude_number,
+    uint32_t grid_longitude_number)
+{
+    double grid_latitude_min =
+        MIN_LATITUDE +
+        LATITUDE_RANGE *
+        (grid_latitude_number / std::pow(2, 26));
+
+    double grid_latitude_max =
+        MIN_LATITUDE +
+        LATITUDE_RANGE *
+        ((grid_latitude_number + 1) / std::pow(2, 26));
+
+    double grid_longitude_min =
+        MIN_LONGITUDE +
+        LONGITUDE_RANGE *
+        (grid_longitude_number / std::pow(2, 26));
+
+    double grid_longitude_max =
+        MIN_LONGITUDE +
+        LONGITUDE_RANGE *
+        ((grid_longitude_number + 1) / std::pow(2, 26));
+
+    Coordinates result;
+
+    result.latitude =
+        (grid_latitude_min + grid_latitude_max) / 2;
+
+    result.longitude =
+        (grid_longitude_min + grid_longitude_max) / 2;
+
+    return result;
+}
+
+Coordinates geo_decode(uint64_t geo_code)
+{
+    uint64_t y = geo_code >> 1;
+    uint64_t x = geo_code;
+
+    uint32_t grid_latitude_number =
+        compact_int64_to_int32(x);
+
+    uint32_t grid_longitude_number =
+        compact_int64_to_int32(y);
+
+    return convert_grid_numbers_to_coordinates(
+        grid_latitude_number,
+        grid_longitude_number
+    );
+}
+
+std::string double_to_string(double value)
+{
+    std::ostringstream oss;
+
+    oss << std::setprecision(17)
+        << value;
+
+    return oss.str();
 }
 
 void handle_client(int client_fd)
@@ -2005,9 +2085,39 @@ void handle_client(int client_fd)
 
                 if(found)
                 {
-                    response += "*2\r\n";
-                    response += resp_bulk_string("0");
-                    response += resp_bulk_string("0");
+                    const auto& zset = zset_it->second;
+
+                    for(const auto& entry : zset)
+                    {
+                        if(entry.member == member)
+                        {
+                            Coordinates coords =
+                                geo_decode(
+                                    static_cast<uint64_t>(
+                                        entry.score
+                                    )
+                                );
+
+                            response += "*2\r\n";
+
+                            response +=
+                                resp_bulk_string(
+                                    double_to_string(
+                                        coords.longitude
+                                    )
+                                );
+
+                            response +=
+                                resp_bulk_string(
+                                    double_to_string(
+                                        coords.latitude
+                                    )
+                                );
+
+                            found = true;
+                            break;
+                        }
+                    }
                 }
                 else
                 {
