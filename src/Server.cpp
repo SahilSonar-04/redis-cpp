@@ -1800,8 +1800,12 @@ void handle_client(int client_fd)
         }
         else if(cmd[0] == "GEOADD")
         {
+            std::string key = cmd[1];
+
             double longitude = std::stod(cmd[2]);
             double latitude  = std::stod(cmd[3]);
+
+            std::string member = cmd[4];
 
             bool valid_longitude =
                 longitude >= -180.0 &&
@@ -1819,11 +1823,48 @@ void handle_client(int client_fd)
                         "ERR invalid longitude,latitude pair"
                     )
                 );
-
                 continue;
             }
 
-            send_resp(client_fd, resp_integer(1));
+            auto& zset = zset_store[key];
+
+            bool found = false;
+
+            for(auto& entry : zset)
+            {
+                if(entry.member == member)
+                {
+                    entry.score = 0.0;
+                    found = true;
+                    break;
+                }
+            }
+
+            if(!found)
+            {
+                zset.push_back({
+                    0.0,
+                    member
+                });
+            }
+
+            std::sort(
+                zset.begin(),
+                zset.end(),
+                [](const ZSetEntry& a,
+                const ZSetEntry& b)
+                {
+                    if(a.score != b.score)
+                        return a.score < b.score;
+
+                    return a.member < b.member;
+                }
+            );
+
+            send_resp(
+                client_fd,
+                resp_integer(found ? 0 : 1)
+            );
         }
 
     }
