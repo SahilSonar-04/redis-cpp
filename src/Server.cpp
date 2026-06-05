@@ -14,6 +14,7 @@
 #include <fstream>
 #include <algorithm>
 #include <unordered_set>
+#include <cmath>
 #include <sstream>
 #include <iomanip>
 
@@ -105,6 +106,18 @@ long long master_repl_offset = 0;
 bool is_replica = false;
 int master_port = 6379;
 int server_port = 6379;
+
+//constants for GEOADD
+constexpr double MIN_LATITUDE = -85.05112878;
+constexpr double MAX_LATITUDE = 85.05112878;
+constexpr double MIN_LONGITUDE = -180.0;
+constexpr double MAX_LONGITUDE = 180.0;
+
+constexpr double LATITUDE_RANGE =
+    MAX_LATITUDE - MIN_LATITUDE;
+
+constexpr double LONGITUDE_RANGE =
+    MAX_LONGITUDE - MIN_LONGITUDE;
 
 //HELPERS
 std::string resp_simple_string(const std::string& s)
@@ -550,9 +563,90 @@ std::string score_to_string(double score)
 {
     std::ostringstream oss;
 
-    oss << std::setprecision(17) << score;
+    if(std::floor(score) == score)
+    {
+        oss << std::fixed
+            << std::setprecision(0)
+            << score;
+    }
+    else
+    {
+        oss << std::setprecision(17)
+            << score;
+    }
 
     return oss.str();
+}
+
+//helper for bitspreading for geoadd and more
+uint64_t spread_int32_to_int64(uint32_t v)
+{
+    uint64_t result = v;
+
+    result =
+        (result | (result << 16))
+        & 0x0000FFFF0000FFFFULL;
+
+    result =
+        (result | (result << 8))
+        & 0x00FF00FF00FF00FFULL;
+
+    result =
+        (result | (result << 4))
+        & 0x0F0F0F0F0F0F0F0FULL;
+
+    result =
+        (result | (result << 2))
+        & 0x3333333333333333ULL;
+
+    result =
+        (result | (result << 1))
+        & 0x5555555555555555ULL;
+
+    return result;
+}
+
+uint64_t interleave(
+    uint32_t x,
+    uint32_t y)
+{
+    uint64_t x_spread =
+        spread_int32_to_int64(x);
+
+    uint64_t y_spread =
+        spread_int32_to_int64(y);
+
+    return x_spread | (y_spread << 1);
+}
+
+uint64_t geo_encode(
+    double latitude,
+    double longitude)
+{
+    double normalized_latitude =
+        std::pow(2, 26) *
+        (latitude - MIN_LATITUDE) /
+        LATITUDE_RANGE;
+
+    double normalized_longitude =
+        std::pow(2, 26) *
+        (longitude - MIN_LONGITUDE) /
+        LONGITUDE_RANGE;
+
+    uint32_t lat_int =
+        static_cast<uint32_t>(
+            normalized_latitude
+        );
+
+    uint32_t lon_int =
+        static_cast<uint32_t>(
+            normalized_longitude
+        );
+
+    return interleave(
+        lat_int,
+        lon_int
+    );
 }
 
 void handle_client(int client_fd)
@@ -1798,7 +1892,7 @@ void handle_client(int client_fd)
                 )
             );
         }
-        else if(cmd[0] == "GEOADD")
+       else if(cmd[0] == "GEOADD")
         {
             std::string key = cmd[1];
 
@@ -1826,6 +1920,12 @@ void handle_client(int client_fd)
                 continue;
             }
 
+            uint64_t geo_score =
+                geo_encode(
+                    latitude,
+                    longitude
+                );
+
             auto& zset = zset_store[key];
 
             bool found = false;
@@ -1834,7 +1934,9 @@ void handle_client(int client_fd)
             {
                 if(entry.member == member)
                 {
-                    entry.score = 0.0;
+                    entry.score =
+                        static_cast<double>(geo_score);
+
                     found = true;
                     break;
                 }
@@ -1842,8 +1944,9 @@ void handle_client(int client_fd)
 
             if(!found)
             {
-                zset.push_back({
-                    0.0,
+                zset.push_back(
+                {
+                    static_cast<double>(geo_score),
                     member
                 });
             }
@@ -1866,6 +1969,7 @@ void handle_client(int client_fd)
                 resp_integer(found ? 0 : 1)
             );
         }
+
 
     }
   
