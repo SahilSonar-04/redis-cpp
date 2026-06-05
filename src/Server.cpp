@@ -1642,6 +1642,22 @@ void handle_client(int client_fd)
 
             int n = zset.size();
 
+            if(start < 0)
+            {
+                start = n + start;
+
+                if(start < 0)
+                    start = 0;
+            }
+
+            if(stop < 0)
+            {
+                stop = n + stop;
+
+                if(stop < 0)
+                    stop = 0;
+            }
+
             if(start >= n)
             {
                 send_resp(client_fd, "*0\r\n");
