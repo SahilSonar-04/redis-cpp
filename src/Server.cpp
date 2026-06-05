@@ -154,6 +154,11 @@ std::string resp_array(const std::vector<std::string>& items)
     return result;
 }
 
+std::string resp_null_array()
+{
+    return "*-1\r\n";
+}
+
 std::string resp_bulk_string_array(const std::vector<std::string>& items)
 {
     std::string response =
@@ -1892,7 +1897,7 @@ void handle_client(int client_fd)
                 )
             );
         }
-       else if(cmd[0] == "GEOADD")
+        else if(cmd[0] == "GEOADD")
         {
             std::string key = cmd[1];
 
@@ -1969,7 +1974,49 @@ void handle_client(int client_fd)
                 resp_integer(found ? 0 : 1)
             );
         }
+        else if(cmd[0] == "GEOPOS")
+        {
+            std::string key = cmd[1];
 
+            int member_count = cmd.size() - 2;
+
+            std::string response =
+                "*" + std::to_string(member_count) + "\r\n";
+
+            auto zset_it = zset_store.find(key);
+
+            for(int i = 2; i < cmd.size(); i++)
+            {
+                std::string member = cmd[i];
+
+                bool found = false;
+
+                if(zset_it != zset_store.end())
+                {
+                    for(const auto& entry : zset_it->second)
+                    {
+                        if(entry.member == member)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+
+                if(found)
+                {
+                    response += "*2\r\n";
+                    response += resp_bulk_string("0");
+                    response += resp_bulk_string("0");
+                }
+                else
+                {
+                    response += "*-1\r\n";
+                }
+            }
+
+            send_resp(client_fd, response);
+        }
 
     }
   
