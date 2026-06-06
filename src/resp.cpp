@@ -1,5 +1,6 @@
 #include "resp.h"
 #include <sys/socket.h>
+#include <sstream>
 
 std::string resp_simple_string(const std::string& s)
 {
@@ -80,6 +81,20 @@ std::string resp_pubsub_message(const std::string& channel, const std::string& m
 std::vector<std::string> parse_resp(const std::string& request)
 {
     std::vector<std::string> parts;
+
+    // Inline command: "PING\r\n" or "PING\n" — not a RESP array
+    if (!request.empty() && request[0] != '*' && request[0] != '$')
+    {
+        size_t end = request.find("\r\n");
+        if (end == std::string::npos) end = request.find('\n');
+        std::string line = request.substr(0, end == std::string::npos ? request.size() : end);
+        std::istringstream iss(line);
+        std::string token;
+        while (iss >> token)
+            parts.push_back(token);
+        return parts;
+    }
+
     size_t pos = 0;
     while (true)
     {
