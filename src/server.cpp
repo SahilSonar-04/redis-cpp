@@ -92,7 +92,7 @@ void handle_client(int client_fd)
 
         // ── Transaction queue ─────────────────────────────────────────────────
         if (in_transaction[client_fd] &&
-            cmd[0] != "EXEC" && cmd[0] != "MULTI" && cmd[0] != "DISCARD" && cmd[0] != "WATCH")
+            cmd[0] != "EXEC" && cmd[0] != "MULTI" && cmd[0] != "DISCARD" && cmd[0] != "WATCH" && cmd[0] != "UNWATCH")
         {
             transaction_queue[client_fd].push_back(cmd);
             send_resp(client_fd, resp_simple_string("QUEUED"));
@@ -264,7 +264,11 @@ void handle_client(int client_fd)
                 continue;
             }
 
-            bool aborted = watch_dirty[client_fd];
+            bool aborted = false;
+
+            auto it = watch_dirty.find(client_fd);
+            if (it != watch_dirty.end())
+                aborted = it->second;
 
             auto& queue = transaction_queue[client_fd];
             std::string response;
