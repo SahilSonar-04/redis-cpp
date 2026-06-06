@@ -5,6 +5,7 @@
 
 #include <iostream>
 #include <thread>
+#include <fstream>
 #include <filesystem>
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -57,8 +58,19 @@ int main(int argc, char** argv)
 
     if (appendonly == "yes")
     {
-        std::filesystem::create_directories(
-            redis_dir + "/" + appenddirname
+        std::string aof_dir =
+            redis_dir + "/" + appenddirname;
+
+        std::filesystem::create_directories(aof_dir);
+
+        std::string incr_file =
+            aof_dir + "/" +
+            appendfilename +
+            ".1.incr.aof";
+
+        std::ofstream file(
+            incr_file,
+            std::ios::app
         );
     }
 
