@@ -943,6 +943,7 @@ void handle_client(int client_fd)
                 watched_versions[client_fd][cmd[i]]
                     = key_versions[cmd[i]];
             }
+            send_resp(client_fd, resp_simple_string("OK"));
         }
 
         else if (cmd[0] == "UNWATCH")
