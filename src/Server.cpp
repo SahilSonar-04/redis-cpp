@@ -17,6 +17,7 @@
 #include <cmath>
 #include <sstream>
 #include <iomanip>
+#include <openssl/sha.h>
 
 //GLOBALS
 struct StreamEntry
@@ -106,10 +107,12 @@ const std::string empty_rdb =
     "\xff\xf0\x6e\x3b\xfe\xc0\xff\x5a\xa2";
 
 std::vector<int> replica_fds;
+std::vector<std::string> default_user_passwords;
 
 long long replica_offset = 0;
 long long master_repl_offset = 0;
 bool is_replica = false;
+bool default_user_nopass = true;
 int master_port = 6379;
 int server_port = 6379;
 
@@ -582,6 +585,33 @@ std::string score_to_string(double score)
     {
         oss << std::setprecision(17)
             << score;
+    }
+
+    return oss.str();
+}
+
+std::string sha256(const std::string& input)
+{
+    unsigned char hash[SHA256_DIGEST_LENGTH];
+
+    SHA256(
+        reinterpret_cast<const unsigned char*>(
+            input.c_str()
+        ),
+        input.size(),
+        hash
+    );
+
+    std::ostringstream oss;
+
+    for(int i = 0;
+        i < SHA256_DIGEST_LENGTH;
+        i++)
+    {
+        oss << std::hex
+            << std::setw(2)
+            << std::setfill('0')
+            << (int)hash[i];
     }
 
     return oss.str();
@@ -2357,21 +2387,61 @@ void handle_client(int client_fd)
                 response +=
                     resp_bulk_string("flags");
 
-                response +=
-                    resp_bulk_string_array(
-                    {
-                        "nopass"
-                    });
+                if(default_user_nopass)
+                {
+                    response +=
+                        resp_bulk_string_array(
+                        {
+                            "nopass"
+                        });
+                }
+                else
+                {
+                    response += "*0\r\n";
+                }
 
                 response +=
                     resp_bulk_string("passwords");
 
-                response += "*0\r\n";
+                response +=
+                    resp_bulk_string_array(
+                        default_user_passwords
+                    );
 
                 send_resp(
                     client_fd,
                     response
                 );
+            }
+            else if(cmd[1] == "SETUSER")
+            {
+                std::string username = cmd[2];
+
+                if(username == "default")
+                {
+                    for(size_t i = 3; i < cmd.size(); i++)
+                    {
+                        if(!cmd[i].empty() &&
+                        cmd[i][0] == '>')
+                        {
+                            std::string password =
+                                cmd[i].substr(1);
+
+                            default_user_passwords.clear();
+
+                            default_user_passwords.push_back(
+                                sha256(password)
+                            );
+
+                            default_user_nopass = false;
+                        }
+                    }
+
+                    send_resp(
+                        client_fd,
+                        resp_simple_string("OK")
+                    );
+                }
             }
         }
 
