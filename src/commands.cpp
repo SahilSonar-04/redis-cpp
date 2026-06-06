@@ -22,6 +22,7 @@ std::string execute_command(const std::vector<std::string>& cmd,
         std::string key   = cmd[1];
         std::string value = cmd[2];
         kv_store[key] = value;
+        key_versions[key]++;
         // Mark dirty for any client watching this key (skip self — handled via fd param if needed)
         for (auto& [fd, keys] : watched_keys)
             if (keys.count(key)) watch_dirty[fd] = true;
