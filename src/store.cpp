@@ -42,3 +42,5 @@ std::string appendonly     = "no";
 std::string appenddirname  = "appendonlydir";
 std::string appendfilename = "appendonly.aof";
 std::string appendfsync    = "everysec";
+std::string active_aof_file;
+std::string active_aof_path;

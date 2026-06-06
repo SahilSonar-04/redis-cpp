@@ -80,3 +80,5 @@ extern std::string appendonly;
 extern std::string appenddirname;
 extern std::string appendfilename;
 extern std::string appendfsync;
+extern std::string active_aof_file;
+extern std::string active_aof_path;

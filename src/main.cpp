@@ -63,30 +63,55 @@ int main(int argc, char** argv)
 
         std::filesystem::create_directories(aof_dir);
 
-        std::string incr_file =
-            aof_dir + "/" +
-            appendfilename +
-            ".1.incr.aof";
-
-        std::ofstream file(
-            incr_file,
-            std::ios::app
-        );
-
         std::string manifest_file =
             aof_dir + "/" +
             appendfilename +
             ".manifest";
 
-        std::ofstream manifest(manifest_file);
+        // Create manifest if it doesn't exist
+        if (!std::filesystem::exists(manifest_file))
+        {
+            std::ofstream manifest(manifest_file);
 
-        manifest << "file "
-                << appendfilename
-                << ".1.incr.aof "
-                << "seq 1 "
-                << "type i\n";
+            manifest << "file "
+                    << appendfilename
+                    << ".1.incr.aof "
+                    << "seq 1 "
+                    << "type i\n";
+        }
 
-        manifest.close();
+        // Read manifest to find active incremental AOF
+        active_aof_file.clear();
+
+        {
+            std::ifstream manifest(manifest_file);
+
+            std::string token;
+
+            while (manifest >> token)
+            {
+                if (token == "file")
+                {
+                    manifest >> active_aof_file;
+                }
+            }
+        }
+
+        // Fallback (shouldn't happen)
+        if (active_aof_file.empty())
+        {
+            active_aof_file =
+                appendfilename + ".1.incr.aof";
+        }
+
+        active_aof_path =
+            aof_dir + "/" + active_aof_file;
+
+        // Create active AOF file if missing
+        std::ofstream(
+            active_aof_path,
+            std::ios::app
+        );
     }
 
     load_rdb();

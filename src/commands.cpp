@@ -2,6 +2,7 @@
 #include "store.h"
 #include "resp.h"
 #include "utils.h"
+#include <fstream>
 
 void wake_blpop_client(const std::string& key, const std::string& value)
 {
@@ -45,6 +46,19 @@ std::string execute_command(const std::vector<std::string>& cmd,
                 long long ttl = std::stoll(cmd[4]) * 1000;
                 expiry_store[key] = current_time_ms() + ttl;
             }
+        }
+
+        if (appendonly == "yes")
+        {
+            std::ofstream aof(
+                active_aof_path,
+                std::ios::app
+            );
+
+            aof << request;
+
+            if (appendfsync == "always")
+                aof.flush();
         }
         return resp_simple_string("OK");
     }
