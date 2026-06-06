@@ -2341,21 +2341,33 @@ void handle_client(int client_fd)
         }
         else if(cmd[0] == "ACL")
         {
-            std::string subcmd = cmd[1];
-
-            std::transform(
-                subcmd.begin(),
-                subcmd.end(),
-                subcmd.begin(),
-                ::toupper
-            );
-
-            if(subcmd == "WHOAMI")
+            if(cmd[1] == "WHOAMI")
             {
                 send_resp(
                     client_fd,
                     resp_bulk_string("default")
                 );
+            }
+            else if(cmd[1] == "GETUSER")
+            {
+                std::string username = cmd[2];
+
+                if(username == "default")
+                {
+                    std::string response;
+
+                    response += "*2\r\n";
+
+                    response +=
+                        resp_bulk_string("flags");
+
+                    response += "*0\r\n";
+
+                    send_resp(
+                        client_fd,
+                        response
+                    );
+                }
             }
         }
 
