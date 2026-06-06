@@ -5,6 +5,7 @@
 
 #include <iostream>
 #include <thread>
+#include <filesystem>
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -52,6 +53,13 @@ int main(int argc, char** argv)
                 master_port = std::stoi(replica_arg.substr(space_pos + 1));
             }
         }
+    }
+
+    if (appendonly == "yes")
+    {
+        std::filesystem::create_directories(
+            redis_dir + "/" + appenddirname
+        );
     }
 
     load_rdb();
