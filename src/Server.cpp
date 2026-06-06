@@ -2350,24 +2350,23 @@ void handle_client(int client_fd)
             }
             else if(cmd[1] == "GETUSER")
             {
-                std::string username = cmd[2];
+                std::string response;
 
-                if(username == "default")
-                {
-                    std::string response;
+                response += "*2\r\n";
 
-                    response += "*2\r\n";
+                response +=
+                    resp_bulk_string("flags");
 
-                    response +=
-                        resp_bulk_string("flags");
+                response +=
+                    resp_bulk_string_array(
+                    {
+                        "nopass"
+                    });
 
-                    response += "*0\r\n";
-
-                    send_resp(
-                        client_fd,
-                        response
-                    );
-                }
+                send_resp(
+                    client_fd,
+                    response
+                );
             }
         }
 
