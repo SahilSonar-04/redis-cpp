@@ -1,6 +1,6 @@
 # Redis Clone — C++23
 
-A from-scratch, production-grade Redis-compatible server written in C++23, built as part of the [CodeCrafters "Build Your Own Redis"](https://codecrafters.io/challenges/redis) challenge. The server speaks the Redis Serialization Protocol (RESP), handles concurrent clients, replicates to replicas, and persists data to disk — covering most of what makes Redis useful in production.
+A from-scratch Redis-compatible server written in C++23. Implements the full Redis Serialization Protocol (RESP), concurrent client handling, master-replica replication, RDB and AOF persistence, transactions with optimistic locking, pub/sub, sorted sets, streams, and geospatial indexing — covering the core of what makes Redis production-useful.
 
 ---
 
