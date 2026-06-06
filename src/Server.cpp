@@ -2352,7 +2352,7 @@ void handle_client(int client_fd)
             {
                 std::string response;
 
-                response += "*2\r\n";
+                response += "*4\r\n";
 
                 response +=
                     resp_bulk_string("flags");
@@ -2362,6 +2362,11 @@ void handle_client(int client_fd)
                     {
                         "nopass"
                     });
+
+                response +=
+                    resp_bulk_string("passwords");
+
+                response += "*0\r\n";
 
                 send_resp(
                     client_fd,
