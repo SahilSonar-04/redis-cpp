@@ -50,7 +50,10 @@ static std::string normalize_end_id(const std::string& id)
 
 void handle_client(int client_fd)
 {
-    authenticated_clients[client_fd] = default_user_nopass;
+    {
+        std::unique_lock<std::mutex> lock(global_mutex);
+        authenticated_clients[client_fd] = default_user_nopass;
+    }
 
     while (true)
     {
