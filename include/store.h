@@ -29,44 +29,45 @@ struct Coordinates
 };
 
 // Key-value and expiry
-extern std::unordered_map<std::string, std::string> kv_store;
-extern std::unordered_map<std::string, long long> expiry_store;
+extern std::unordered_map<std::string, std::string>    kv_store;
+extern std::unordered_map<std::string, long long>      expiry_store;
 
 // Lists
-extern std::unordered_map<std::string, std::vector<std::string>> list_store;
-extern std::unordered_map<std::string, std::vector<BlockedClient>> blpop_waiters;
+extern std::unordered_map<std::string, std::vector<std::string>>     list_store;
+extern std::unordered_map<std::string, std::vector<BlockedClient>>   blpop_waiters;
 
 // Sorted sets
-extern std::unordered_map<std::string, std::vector<ZSetEntry>> zset_store;
+extern std::unordered_map<std::string, std::vector<ZSetEntry>>       zset_store;
 
 // Streams
-extern std::unordered_map<std::string, std::vector<StreamEntry>> stream_store;
+extern std::unordered_map<std::string, std::vector<StreamEntry>>     stream_store;
 
 // Pub/sub
-extern std::unordered_map<std::string, std::vector<int>> channel_subscribers;
-extern std::unordered_map<int, std::unordered_set<std::string>> client_subscriptions;
-extern std::unordered_map<int, bool> subscribed_mode;
+extern std::unordered_map<std::string, std::vector<int>>             channel_subscribers;
+extern std::unordered_map<int, std::unordered_set<std::string>>      client_subscriptions;
+extern std::unordered_map<int, bool>                                 subscribed_mode;
 
 // Transactions
-extern std::unordered_map<int, bool> in_transaction;
-extern std::unordered_map<int, std::vector<std::vector<std::string>>> transaction_queue;
+extern std::unordered_map<int, bool>                                     in_transaction;
+extern std::unordered_map<int, std::vector<std::vector<std::string>>>    transaction_queue;
+extern std::unordered_map<int, std::unordered_set<std::string>>          watched_keys;
 
 // Auth
-extern std::unordered_map<int, bool> authenticated_clients;
-extern std::vector<std::string> default_user_passwords;
-extern bool default_user_nopass;
+extern std::unordered_map<int, bool>         authenticated_clients;
+extern std::vector<std::string>              default_user_passwords;
+extern bool                                  default_user_nopass;
 
 // Replication
-extern std::vector<int> replica_fds;
-extern std::unordered_map<int, long long> replica_offsets;
-extern long long replica_offset;
-extern long long master_repl_offset;
-extern bool is_replica;
-extern std::string master_replid;
-extern std::string master_host;
-extern int master_port;
+extern std::vector<int>                      replica_fds;
+extern std::unordered_map<int, long long>    replica_offsets;
+extern long long                             replica_offset;
+extern long long                             master_repl_offset;
+extern bool                                  is_replica;
+extern std::string                           master_replid;
+extern std::string                           master_host;
+extern int                                   master_port;
 
 // Server config
-extern std::string redis_dir;
-extern std::string redis_dbfilename;
-extern int server_port;
+extern std::string  redis_dir;
+extern std::string  redis_dbfilename;
+extern int          server_port;

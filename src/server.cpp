@@ -875,6 +875,13 @@ void handle_client(int client_fd)
 
         else if (cmd[0] == "WATCH")
         {
+            if (in_transaction[client_fd])
+            {
+                send_resp(client_fd, resp_error("ERR WATCH inside MULTI is not allowed"));
+                continue;
+            }
+            for (size_t i = 1; i < cmd.size(); i++)
+                watched_keys[client_fd].insert(cmd[i]);
             send_resp(client_fd, resp_simple_string("OK"));
         }
 
@@ -908,6 +915,7 @@ void handle_client(int client_fd)
 
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
+    watched_keys.erase(client_fd);
     client_subscriptions.erase(client_fd);
     subscribed_mode.erase(client_fd);
     authenticated_clients.erase(client_fd);
