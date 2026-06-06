@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <thread>
 #include <chrono>
+#include <iostream>
 
 // ── Stream helpers ────────────────────────────────────────────────────────────
 
@@ -59,6 +60,12 @@ void handle_client(int client_fd)
 
         std::string request(buffer, bytes_received);
         std::vector<std::string> cmd = parse_resp(request);
+
+        std::cerr << "CMD:";
+        for (auto &s : cmd)
+            std::cerr << "[" << s << "]";
+        std::cerr << "\n";
+
         if (cmd.empty()) continue;
 
         std::unique_lock<std::mutex> lock(global_mutex);
@@ -91,8 +98,15 @@ void handle_client(int client_fd)
         }
 
         // ── Transaction queue ─────────────────────────────────────────────────
-        if (in_transaction[client_fd] &&
-            cmd[0] != "EXEC" && cmd[0] != "MULTI" && cmd[0] != "DISCARD" && cmd[0] != "WATCH" && cmd[0] != "UNWATCH")
+        auto tx_it = in_transaction.find(client_fd);
+
+        if (tx_it != in_transaction.end() &&
+            tx_it->second &&
+            cmd[0] != "EXEC" &&
+            cmd[0] != "MULTI" &&
+            cmd[0] != "DISCARD" &&
+            cmd[0] != "WATCH" &&
+            cmd[0] != "UNWATCH")
         {
             transaction_queue[client_fd].push_back(cmd);
             send_resp(client_fd, resp_simple_string("QUEUED"));
