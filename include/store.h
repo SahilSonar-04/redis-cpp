@@ -75,3 +75,8 @@ extern std::string  redis_dbfilename;
 extern int          server_port;
 
 extern std::mutex global_mutex;
+
+extern std::string appendonly;
+extern std::string appenddirname;
+extern std::string appendfilename;
+extern std::string appendfsync;

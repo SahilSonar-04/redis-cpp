@@ -142,8 +142,18 @@ void handle_client(int client_fd)
             {
                 std::string parameter = cmd[2];
                 std::string value;
-                if (parameter == "dir")        value = redis_dir;
-                else if (parameter == "dbfilename") value = redis_dbfilename;
+                if (parameter == "dir")
+                    value = redis_dir;
+                else if (parameter == "dbfilename")
+                    value = redis_dbfilename;
+                else if (parameter == "appendonly")
+                    value = appendonly;
+                else if (parameter == "appenddirname")
+                    value = appenddirname;
+                else if (parameter == "appendfilename")
+                    value = appendfilename;
+                else if (parameter == "appendfsync")
+                    value = appendfsync;
                 send_resp(client_fd, resp_array({ parameter, value }));
             }
         }

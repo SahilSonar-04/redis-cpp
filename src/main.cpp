@@ -11,6 +11,10 @@
 
 int main(int argc, char** argv)
 {
+    char cwd[4096];
+    getcwd(cwd, sizeof(cwd));
+    redis_dir = cwd;
+    
     for (int i = 1; i < argc; i++)
     {
         std::string arg = argv[i];

@@ -37,3 +37,8 @@ int                                   master_port         = 6379;
 std::string  redis_dir;
 std::string  redis_dbfilename;
 int          server_port = 6379;
+
+std::string appendonly     = "no";
+std::string appenddirname  = "appendonlydir";
+std::string appendfilename = "appendonly.aof";
+std::string appendfsync    = "everysec";
