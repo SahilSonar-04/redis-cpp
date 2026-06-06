@@ -119,11 +119,9 @@ constexpr double MAX_LATITUDE = 85.05112878;
 constexpr double MIN_LONGITUDE = -180.0;
 constexpr double MAX_LONGITUDE = 180.0;
 
-constexpr double LATITUDE_RANGE =
-    MAX_LATITUDE - MIN_LATITUDE;
-
-constexpr double LONGITUDE_RANGE =
-    MAX_LONGITUDE - MIN_LONGITUDE;
+constexpr double LATITUDE_RANGE = MAX_LATITUDE - MIN_LATITUDE;
+constexpr double LONGITUDE_RANGE = MAX_LONGITUDE - MIN_LONGITUDE;
+constexpr double EARTH_RADIUS = 6372797.560856;
 
 //HELPERS
 std::string resp_simple_string(const std::string& s)
@@ -730,6 +728,60 @@ std::string double_to_string(double value)
 
     oss << std::setprecision(17)
         << value;
+
+    return oss.str();
+}
+
+double deg2rad(double deg)
+{
+    return deg * M_PI / 180.0;
+}
+
+double haversine_distance(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2)
+{
+    constexpr double EARTH_RADIUS =
+        6372797.560856;
+
+    double lat1_rad = deg2rad(lat1);
+    double lat2_rad = deg2rad(lat2);
+
+    double dlat =
+        deg2rad(lat2 - lat1);
+
+    double dlon =
+        deg2rad(lon2 - lon1);
+
+    double a =
+        std::sin(dlat / 2.0) *
+        std::sin(dlat / 2.0) +
+
+        std::cos(lat1_rad) *
+        std::cos(lat2_rad) *
+
+        std::sin(dlon / 2.0) *
+        std::sin(dlon / 2.0);
+
+    double c =
+        2.0 *
+        std::asin(
+            std::sqrt(a)
+        );
+
+    return EARTH_RADIUS * c;
+}
+
+std::string distance_to_string(
+    double distance)
+{
+    std::ostringstream oss;
+
+    oss << std::fixed
+        << std::setprecision(4)
+        << distance;
 
     return oss.str();
 }
@@ -2126,6 +2178,82 @@ void handle_client(int client_fd)
             }
 
             send_resp(client_fd, response);
+        }
+        else if(cmd[0] == "GEODIST")
+        {
+            std::string key = cmd[1];
+            std::string member1 = cmd[2];
+            std::string member2 = cmd[3];
+
+            auto it = zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+                continue;
+            }
+
+            bool found1 = false;
+            bool found2 = false;
+
+            Coordinates coord1;
+            Coordinates coord2;
+
+            for(const auto& entry : it->second)
+            {
+                if(entry.member == member1)
+                {
+                    coord1 =
+                        geo_decode(
+                            static_cast<uint64_t>(
+                                entry.score
+                            )
+                        );
+
+                    found1 = true;
+                }
+
+                if(entry.member == member2)
+                {
+                    coord2 =
+                        geo_decode(
+                            static_cast<uint64_t>(
+                                entry.score
+                            )
+                        );
+
+                    found2 = true;
+                }
+            }
+
+            if(!found1 || !found2)
+            {
+                send_resp(
+                    client_fd,
+                    resp_null_bulk_string()
+                );
+                continue;
+            }
+
+            double distance =
+                haversine_distance(
+                    coord1.latitude,
+                    coord1.longitude,
+                    coord2.latitude,
+                    coord2.longitude
+                );
+
+            send_resp(
+                client_fd,
+                resp_bulk_string(
+                    distance_to_string(
+                        distance
+                    )
+                )
+            );
         }
 
     }
