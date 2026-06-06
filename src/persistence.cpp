@@ -1,8 +1,11 @@
 #include "persistence.h"
 #include "store.h"
 #include "utils.h"
+#include "resp.h"
+#include "commands.h"
 #include <fstream>
 #include <vector>
+#include <sstream>
 
 const std::string empty_rdb =
     "\x52\x45\x44\x49\x53\x30\x30\x31\x31"
@@ -72,5 +75,79 @@ void load_rdb()
 
             i += 3 + key_len + val_len - 1;
         }
+    }
+}
+
+void load_aof()
+{
+    if (appendonly != "yes") return;
+    if (appenddirname.empty() || appendfilename.empty()) return;
+
+    std::string aof_dir      = redis_dir + "/" + appenddirname;
+    std::string manifest_path = aof_dir + "/" + appendfilename + ".manifest";
+
+    std::ifstream manifest(manifest_path);
+    if (!manifest.is_open()) return;
+
+    // Find the incremental file (type i) from the manifest
+    std::string incr_file;
+    std::string token;
+    while (manifest >> token)
+    {
+        if (token == "file")
+        {
+            std::string fname;
+            manifest >> fname;
+            // Check if type is 'i' — read ahead for "type i"
+            std::string seq_kw, seq_val, type_kw, type_val;
+            manifest >> seq_kw >> seq_val >> type_kw >> type_val;
+            if (type_val == "i")
+                incr_file = fname;
+        }
+    }
+
+    if (incr_file.empty()) return;
+
+    std::string aof_path = aof_dir + "/" + incr_file;
+    std::ifstream aof(aof_path);
+    if (!aof.is_open()) return;
+
+    std::string content(
+        (std::istreambuf_iterator<char>(aof)),
+        std::istreambuf_iterator<char>());
+
+    // Parse and replay all RESP commands in the file
+    size_t pos = 0;
+    while (pos < content.size())
+    {
+        if (content[pos] != '*') break;
+
+        size_t arr_end = content.find("\r\n", pos);
+        if (arr_end == std::string::npos) break;
+
+        int num_args = std::stoi(content.substr(pos + 1, arr_end - pos - 1));
+        pos = arr_end + 2;
+
+        std::vector<std::string> parts;
+        bool complete = true;
+
+        for (int i = 0; i < num_args; i++)
+        {
+            if (pos >= content.size() || content[pos] != '$') { complete = false; break; }
+            size_t len_end = content.find("\r\n", pos);
+            if (len_end == std::string::npos) { complete = false; break; }
+
+            int bulk_len = std::stoi(content.substr(pos + 1, len_end - pos - 1));
+            size_t data_start = len_end + 2;
+
+            if (data_start + bulk_len + 2 > content.size()) { complete = false; break; }
+
+            parts.push_back(content.substr(data_start, bulk_len));
+            pos = data_start + bulk_len + 2;
+        }
+
+        if (!complete || parts.empty()) break;
+
+        execute_command(parts);
     }
 }

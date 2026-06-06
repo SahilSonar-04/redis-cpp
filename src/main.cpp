@@ -115,6 +115,7 @@ int main(int argc, char** argv)
     }
 
     load_rdb();
+    load_aof();
 
     if (is_replica)
         std::thread(connect_to_master).detach();
