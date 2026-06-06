@@ -52,6 +52,7 @@ std::unordered_map<
 std::unordered_map<std::string, std::string> kv_store;
 std::unordered_map<std::string, long long> expiry_store;
 std::unordered_map<int, long long> replica_offsets;
+std::unordered_map<int, bool> authenticated_clients;
 
 std::unordered_map<
     std::string,
@@ -815,6 +816,7 @@ double radius_in_meters(
 
 void handle_client(int client_fd)
 {
+    authenticated_clients[client_fd] = default_user_nopass;
     while (true)
     {
         char buffer[1024] = {0};
@@ -2429,34 +2431,24 @@ void handle_client(int client_fd)
             std::string username = cmd[1];
             std::string password = cmd[2];
 
-            if(username != "default")
-            {
-                send_resp(
-                    client_fd,
-                    resp_error(
-                        "WRONGPASS invalid username-password pair or user is disabled"
-                    )
-                );
-                continue;
-            }
+            std::string hash = sha256(password);
 
-            std::string password_hash =
-                sha256(password);
-
-            bool authenticated = false;
+            bool valid = false;
 
             for(const auto& stored_hash :
                 default_user_passwords)
             {
-                if(stored_hash == password_hash)
+                if(stored_hash == hash)
                 {
-                    authenticated = true;
+                    valid = true;
                     break;
                 }
             }
 
-            if(authenticated)
+            if(valid)
             {
+                authenticated_clients[client_fd] = true;
+
                 send_resp(
                     client_fd,
                     resp_simple_string("OK")
