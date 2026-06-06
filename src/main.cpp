@@ -14,18 +14,38 @@ int main(int argc, char** argv)
     char cwd[4096];
     getcwd(cwd, sizeof(cwd));
     redis_dir = cwd;
-    
+
     for (int i = 1; i < argc; i++)
     {
         std::string arg = argv[i];
-        if (arg == "--dir"        && i + 1 < argc) redis_dir        = argv[++i];
-        else if (arg == "--dbfilename" && i + 1 < argc) redis_dbfilename = argv[++i];
-        else if (arg == "--port"       && i + 1 < argc) server_port      = std::stoi(argv[++i]);
-        else if (arg == "--replicaof"  && i + 1 < argc)
+
+        if (arg == "--dir" && i + 1 < argc)
+            redis_dir = argv[++i];
+
+        else if (arg == "--dbfilename" && i + 1 < argc)
+            redis_dbfilename = argv[++i];
+
+        else if (arg == "--appendonly" && i + 1 < argc)
+            appendonly = argv[++i];
+
+        else if (arg == "--appenddirname" && i + 1 < argc)
+            appenddirname = argv[++i];
+
+        else if (arg == "--appendfilename" && i + 1 < argc)
+            appendfilename = argv[++i];
+
+        else if (arg == "--appendfsync" && i + 1 < argc)
+            appendfsync = argv[++i];
+
+        else if (arg == "--port" && i + 1 < argc)
+            server_port = std::stoi(argv[++i]);
+
+        else if (arg == "--replicaof" && i + 1 < argc)
         {
             is_replica = true;
             std::string replica_arg = argv[++i];
-            size_t      space_pos   = replica_arg.find(' ');
+            size_t space_pos = replica_arg.find(' ');
+
             if (space_pos != std::string::npos)
             {
                 master_host = replica_arg.substr(0, space_pos);
