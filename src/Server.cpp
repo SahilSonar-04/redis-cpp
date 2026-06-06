@@ -17,7 +17,7 @@
 #include <cmath>
 #include <sstream>
 #include <iomanip>
-#include <openssl/sha.h>
+#include "picosha2.h"
 
 //GLOBALS
 struct StreamEntry
@@ -592,29 +592,7 @@ std::string score_to_string(double score)
 
 std::string sha256(const std::string& input)
 {
-    unsigned char hash[SHA256_DIGEST_LENGTH];
-
-    SHA256(
-        reinterpret_cast<const unsigned char*>(
-            input.c_str()
-        ),
-        input.size(),
-        hash
-    );
-
-    std::ostringstream oss;
-
-    for(int i = 0;
-        i < SHA256_DIGEST_LENGTH;
-        i++)
-    {
-        oss << std::hex
-            << std::setw(2)
-            << std::setfill('0')
-            << (int)hash[i];
-    }
-
-    return oss.str();
+    return picosha2::hash256_hex_string(input);
 }
 
 //helper for bitspreading for geoadd and more
