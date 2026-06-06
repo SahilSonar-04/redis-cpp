@@ -53,7 +53,7 @@ void handle_client(int client_fd)
 
     while (true)
     {
-        char buffer[1024] = {0};
+        char    buffer[1024] = {0};
         ssize_t bytes_received = recv(client_fd, buffer, sizeof(buffer), 0);
         if (bytes_received <= 0) break;
 
@@ -871,6 +871,11 @@ void handle_client(int client_fd)
                     send_resp(client_fd, resp_simple_string("OK"));
                 }
             }
+        }
+
+        else if (cmd[0] == "WATCH")
+        {
+            send_resp(client_fd, resp_simple_string("OK"));
         }
 
         else if (cmd[0] == "AUTH")
