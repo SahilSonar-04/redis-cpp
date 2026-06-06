@@ -61,6 +61,8 @@ void handle_client(int client_fd)
         std::vector<std::string> cmd = parse_resp(request);
         if (cmd.empty()) continue;
 
+        std::unique_lock<std::mutex> lock(global_mutex);
+
         // ── Auth gate ─────────────────────────────────────────────────────────
         if (!authenticated_clients[client_fd])
         {
@@ -229,7 +231,9 @@ void handle_client(int client_fd)
                 for (auto& [fd, offset] : replica_offsets)
                     if (offset >= master_repl_offset) acknowledged++;
                 if (acknowledged >= needed) break;
+                lock.unlock();
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                lock.lock();
             }
             send_resp(client_fd, resp_integer(acknowledged));
         }
@@ -411,7 +415,9 @@ void handle_client(int client_fd)
                         send_resp(client_fd, "*-1\r\n");
                         break;
                     }
+                    lock.unlock();
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    lock.lock();
                 }
             }
             continue;
@@ -676,7 +682,9 @@ void handle_client(int client_fd)
                 {
                     response = build_multi_xread();
                     if (!response.empty()) { send_resp(client_fd, response); sent = true; break; }
+                    lock.unlock();
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    lock.lock();
                 }
                 if (!sent) send_resp(client_fd, "*-1\r\n");
                 continue;

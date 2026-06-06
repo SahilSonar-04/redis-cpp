@@ -1,5 +1,7 @@
 #include "store.h"
 
+std::mutex global_mutex;
+
 std::unordered_map<std::string, std::string>    kv_store;
 std::unordered_map<std::string, long long>      expiry_store;
 

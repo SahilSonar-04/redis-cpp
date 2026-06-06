@@ -3,6 +3,7 @@
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
+#include <mutex>
 
 struct StreamEntry
 {
@@ -72,3 +73,5 @@ extern int                                   master_port;
 extern std::string  redis_dir;
 extern std::string  redis_dbfilename;
 extern int          server_port;
+
+extern std::mutex global_mutex;
