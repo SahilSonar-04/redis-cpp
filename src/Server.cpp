@@ -786,6 +786,25 @@ std::string distance_to_string(
     return oss.str();
 }
 
+double radius_in_meters(
+    double radius,
+    const std::string& unit)
+{
+    if(unit == "m")
+        return radius;
+
+    if(unit == "km")
+        return radius * 1000.0;
+
+    if(unit == "mi")
+        return radius * 1609.34;
+
+    if(unit == "ft")
+        return radius * 0.3048;
+
+    return radius;
+}
+
 void handle_client(int client_fd)
 {
     while (true)
@@ -2252,6 +2271,71 @@ void handle_client(int client_fd)
                     distance_to_string(
                         distance
                     )
+                )
+            );
+        }
+        else if(cmd[0] == "GEOSEARCH")
+        {
+            std::string key = cmd[1];
+
+            double center_lon =
+                std::stod(cmd[3]);
+
+            double center_lat =
+                std::stod(cmd[4]);
+
+            double radius =
+                std::stod(cmd[6]);
+
+            std::string unit =
+                cmd[7];
+
+            double radius_meters =
+                radius_in_meters(
+                    radius,
+                    unit
+                );
+
+            auto it =
+                zset_store.find(key);
+
+            if(it == zset_store.end())
+            {
+                send_resp(client_fd, "*0\r\n");
+                continue;
+            }
+
+            std::vector<std::string> matches;
+
+            for(const auto& entry : it->second)
+            {
+                Coordinates coords =
+                    geo_decode(
+                        static_cast<uint64_t>(
+                            entry.score
+                        )
+                    );
+
+                double distance =
+                    haversine_distance(
+                        center_lat,
+                        center_lon,
+                        coords.latitude,
+                        coords.longitude
+                    );
+
+                if(distance <= radius_meters)
+                {
+                    matches.push_back(
+                        entry.member
+                    );
+                }
+            }
+
+            send_resp(
+                client_fd,
+                resp_bulk_string_array(
+                    matches
                 )
             );
         }
