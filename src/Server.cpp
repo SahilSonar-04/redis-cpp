@@ -2339,6 +2339,25 @@ void handle_client(int client_fd)
                 )
             );
         }
+        else if(cmd[0] == "ACL")
+        {
+            std::string subcmd = cmd[1];
+
+            std::transform(
+                subcmd.begin(),
+                subcmd.end(),
+                subcmd.begin(),
+                ::toupper
+            );
+
+            if(subcmd == "WHOAMI")
+            {
+                send_resp(
+                    client_fd,
+                    resp_bulk_string("default")
+                );
+            }
+        }
 
     }
   
