@@ -249,13 +249,25 @@ void handle_client(int client_fd)
                 send_resp(client_fd, resp_error("ERR EXEC without MULTI"));
                 continue;
             }
+
+            bool aborted = watch_dirty[client_fd];
+
             auto& queue = transaction_queue[client_fd];
-            std::string response = "*" + std::to_string(queue.size()) + "\r\n";
-            for (const auto& queued_cmd : queue)
-                response += execute_command(queued_cmd);
+            std::string response;
+            if (!aborted)
+            {
+                response = "*" + std::to_string(queue.size()) + "\r\n";
+                for (const auto& queued_cmd : queue)
+                    response += execute_command(queued_cmd);
+            }
+
+            // Clear all watch + transaction state
             queue.clear();
             in_transaction[client_fd] = false;
-            send_resp(client_fd, response);
+            watched_keys.erase(client_fd);
+            watch_dirty.erase(client_fd);
+
+            send_resp(client_fd, aborted ? resp_null_array() : response);
         }
 
         else if (cmd[0] == "DISCARD")
@@ -267,6 +279,8 @@ void handle_client(int client_fd)
             }
             transaction_queue[client_fd].clear();
             in_transaction[client_fd] = false;
+            watched_keys.erase(client_fd);
+            watch_dirty.erase(client_fd);
             send_resp(client_fd, resp_simple_string("OK"));
         }
 
@@ -882,6 +896,7 @@ void handle_client(int client_fd)
             }
             for (size_t i = 1; i < cmd.size(); i++)
                 watched_keys[client_fd].insert(cmd[i]);
+            watch_dirty[client_fd] = false; // reset dirty flag on (re)watch
             send_resp(client_fd, resp_simple_string("OK"));
         }
 

@@ -17,6 +17,7 @@ std::unordered_map<int, bool>                                 subscribed_mode;
 std::unordered_map<int, bool>                                     in_transaction;
 std::unordered_map<int, std::vector<std::vector<std::string>>>    transaction_queue;
 std::unordered_map<int, std::unordered_set<std::string>>          watched_keys;
+std::unordered_map<int, bool>                                     watch_dirty;
 
 std::unordered_map<int, bool>         authenticated_clients;
 std::vector<std::string>              default_user_passwords;

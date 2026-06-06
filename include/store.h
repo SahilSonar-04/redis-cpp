@@ -51,6 +51,7 @@ extern std::unordered_map<int, bool>                                 subscribed_
 extern std::unordered_map<int, bool>                                     in_transaction;
 extern std::unordered_map<int, std::vector<std::vector<std::string>>>    transaction_queue;
 extern std::unordered_map<int, std::unordered_set<std::string>>          watched_keys;
+extern std::unordered_map<int, bool>                                     watch_dirty;
 
 // Auth
 extern std::unordered_map<int, bool>         authenticated_clients;
