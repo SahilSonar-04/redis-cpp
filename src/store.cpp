@@ -44,3 +44,10 @@ std::string appendfilename = "appendonly.aof";
 std::string appendfsync    = "everysec";
 std::string active_aof_file;
 std::string active_aof_path;
+
+std::unordered_map<std::string, long long> key_versions;
+
+std::unordered_map<
+    int,
+    std::unordered_map<std::string,long long>
+> watched_versions;

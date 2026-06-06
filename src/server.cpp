@@ -280,9 +280,15 @@ void handle_client(int client_fd)
 
             bool aborted = false;
 
-            auto it = watch_dirty.find(client_fd);
-            if (it != watch_dirty.end())
-                aborted = it->second;
+            for (auto& key : watched_keys[client_fd])
+            {
+                if (key_versions[key] !=
+                    watched_versions[client_fd][key])
+                {
+                    aborted = true;
+                    break;
+                }
+            }
 
             auto& queue = transaction_queue[client_fd];
             std::string response;
@@ -931,9 +937,12 @@ void handle_client(int client_fd)
                 continue;
             }
             for (size_t i = 1; i < cmd.size(); i++)
+            {
                 watched_keys[client_fd].insert(cmd[i]);
-            watch_dirty[client_fd] = false; // reset dirty flag on (re)watch
-            send_resp(client_fd, resp_simple_string("OK"));
+
+                watched_versions[client_fd][cmd[i]]
+                    = key_versions[cmd[i]];
+            }
         }
 
         else if (cmd[0] == "UNWATCH")
@@ -974,6 +983,8 @@ void handle_client(int client_fd)
     transaction_queue.erase(client_fd);
     in_transaction.erase(client_fd);
     watched_keys.erase(client_fd);
+    watch_dirty.erase(client_fd);
+    watched_versions.erase(client_fd);
     client_subscriptions.erase(client_fd);
     subscribed_mode.erase(client_fd);
     authenticated_clients.erase(client_fd);

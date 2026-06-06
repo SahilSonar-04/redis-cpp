@@ -82,3 +82,7 @@ extern std::string appendfilename;
 extern std::string appendfsync;
 extern std::string active_aof_file;
 extern std::string active_aof_path;
+
+extern std::unordered_map<std::string, long long> key_versions;
+extern std::unordered_map<int,
+    std::unordered_map<std::string, long long>> watched_versions;
