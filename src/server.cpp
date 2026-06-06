@@ -908,6 +908,13 @@ void handle_client(int client_fd)
             send_resp(client_fd, resp_simple_string("OK"));
         }
 
+        else if (cmd[0] == "UNWATCH")
+        {
+            watched_keys.erase(client_fd);
+            watch_dirty.erase(client_fd);
+            send_resp(client_fd, resp_simple_string("OK"));
+        }
+
         else if (cmd[0] == "AUTH")
         {
             std::string hash  = sha256(cmd[2]);
