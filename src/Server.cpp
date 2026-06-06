@@ -2421,6 +2421,55 @@ void handle_client(int client_fd)
                     );
                 }
             }
+            else if(cmd[0] == "AUTH")
+            {
+                std::string username = cmd[1];
+                std::string password = cmd[2];
+
+                if(username != "default")
+                {
+                    send_resp(
+                        client_fd,
+                        resp_error(
+                            "WRONGPASS invalid username-password pair or user is disabled"
+                        )
+                    );
+                    continue;
+                }
+
+                std::string password_hash =
+                    sha256(password);
+
+                bool authenticated = false;
+
+                for(const auto& stored_hash :
+                    default_user_passwords)
+                {
+                    if(stored_hash == password_hash)
+                    {
+                        authenticated = true;
+                        break;
+                    }
+                }
+
+                if(authenticated)
+                {
+                    send_resp(
+                        client_fd,
+                        resp_simple_string("OK")
+                    );
+                }
+                else
+                {
+                    send_resp(
+                        client_fd,
+                        resp_error(
+                            "WRONGPASS invalid username-password pair or user is disabled"
+                        )
+                    );
+                }
+            }
+
         }
 
     }
