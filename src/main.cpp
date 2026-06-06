@@ -72,6 +72,21 @@ int main(int argc, char** argv)
             incr_file,
             std::ios::app
         );
+
+        std::string manifest_file =
+            aof_dir + "/" +
+            appendfilename +
+            ".manifest";
+
+        std::ofstream manifest(manifest_file);
+
+        manifest << "file "
+                << appendfilename
+                << ".1.incr.aof "
+                << "seq 1 "
+                << "type i\n";
+
+        manifest.close();
     }
 
     load_rdb();
