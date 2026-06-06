@@ -828,6 +828,21 @@ void handle_client(int client_fd)
         std::vector<std::string> cmd = parse_resp(request);
         if (cmd.empty()) continue;
         
+        if(!authenticated_clients[client_fd])
+        {
+            if(cmd[0] != "AUTH")
+            {
+                send_resp(
+                    client_fd,
+                    resp_error(
+                        "NOAUTH Authentication required."
+                    )
+                );
+
+                continue;
+            }
+        }
+
         auto to_upper = [](std::string s)
         {
             for(char& c : s)
@@ -2497,6 +2512,7 @@ void handle_client(int client_fd)
     in_transaction.erase(client_fd);
     client_subscriptions.erase(client_fd);
     subscribed_mode.erase(client_fd);
+    authenticated_clients.erase(client_fd);
     close(client_fd);
 }
 
